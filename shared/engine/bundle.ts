@@ -16,6 +16,8 @@ export interface Bundle {
   roster: [string, number | null, string, string, Role][];
   maps: [string, string][];
   abilities: Record<string, string[][]>;
+  /** Brawlers that have buffies; missing in older files. */
+  buffies?: string[];
   keys: string[];
   matches: number;
   global: number[];
@@ -40,6 +42,7 @@ export interface BundleInput {
   roster: Brawler[];
   maps: { name: string; mode: string }[];
   abilities: (key: string) => Abilities;
+  buffies?: string[];
   calibration: Calibration;
   windowDays: number;
   newest: number | null;
@@ -61,6 +64,7 @@ export function pack(x: BundleInput): Bundle {
     roster: x.roster.map((b) => [b.key, b.id, b.name, b.ko, b.role]),
     maps: x.maps.map((m) => [m.name, m.mode]),
     abilities,
+    buffies: x.buffies ?? [],
     keys,
     matches: x.stats.matches,
     global: flat(keys, x.stats.global),

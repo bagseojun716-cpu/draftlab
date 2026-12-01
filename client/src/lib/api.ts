@@ -14,6 +14,8 @@ import type {
   MetaSources,
   PhoneStatus,
 } from '../../../shared/types.ts';
+import { provideFacts } from '../../../shared/engine/facts.ts';
+import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { localApi } from './local.ts';
 import { STANDALONE } from './mode.ts';
 import type { TaughtImage } from './recognizer.ts';
@@ -60,8 +62,12 @@ const serverApi = {
     req<{ rows: TierRow[]; data: DataSummary; ctx: { mode: string | null; map: string | null } }>(`/tier${q({ mode, map })}`),
   brawler: (key: string, mode: string | null, map: string | null) =>
     req<BrawlerDetail>(`/brawler/${encodeURIComponent(key)}${q({ mode, map })}`),
-  analyze: (state: DraftState, mains: string[], signal?: AbortSignal) =>
-    req<DraftAnalysis>('/draft/analyze', { method: 'POST', json: { state, mains }, signal }),
+  analyze: (state: DraftState, mains: string[], inventory: Inventory | null, signal?: AbortSignal) =>
+    req<DraftAnalysis>('/draft/analyze', { method: 'POST', json: { state, mains, inventory }, signal }),
+  /** Everything the game has for each brawler. */
+  parts: () => req<Record<string, { sp: string[]; gadget: string[]; gear: string[]; hyper: string[]; buffies: boolean }>>('/parts'),
+  /** A player's collection, straight from the official API. */
+  player: (tag: string) => req<Inventory>(`/player/${encodeURIComponent(tag)}`),
   vision: (image: string) => req<VisionResult>('/vision/analyze', { method: 'POST', json: { image } }),
   status: () => req<Status>('/status'),
   runCollector: () => req<{ message: string }>('/collector/run', { method: 'POST' }),
@@ -70,7 +76,7 @@ const serverApi = {
   recordMatch: (m: { mode: string; map: string; ally: string[]; enemy: string[]; won: boolean }) =>
     req('/matches/user', { method: 'POST', json: m }),
   userMatches: () => req<UserMatch[]>('/matches/user'),
-  loadout: (b: { brawlers: string[]; map: string | null; mode: string | null; ally: string[]; enemy: string[] }) =>
+  loadout: (b: { brawlers: string[]; map: string | null; mode: string | null; ally: string[]; enemy: string[]; mine?: string | null; inventory?: Inventory | null }) =>
     req<LoadoutAdvice[]>('/loadout', { method: 'POST', json: b }),
   metaSources: () => req<MetaSources>('/meta/sources'),
   refreshMeta: () => req<{ message: string }>('/meta/refresh', { method: 'POST' }),
@@ -89,6 +95,14 @@ const serverApi = {
   deleteTemplate: (id: number) => req(`/templates/${id}`, { method: 'DELETE' }),
   importData: (data: unknown) => req<{ added: number }>('/import', { method: 'POST', json: data }),
 };
+
+if (!STANDALONE) {
+  // The page works out the readiness shown in "my brawlers" itself.
+  let parts: Record<string, { sp: string[]; gadget: string[]; gear: string[]; hyper: string[]; buffies: boolean }> = {};
+  const read = serverApi.parts;
+  serverApi.parts = async () => (parts = await read());
+  provideFacts({ site: () => new Map(), abilities: (k) => parts[k] ?? { sp: [], gadget: [], gear: [], hyper: [] }, buffies: (k) => !!parts[k]?.buffies });
+}
 
 export type Api = typeof serverApi;
 export const api: Api = STANDALONE ? localApi : serverApi;

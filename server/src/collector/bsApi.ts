@@ -68,5 +68,6 @@ export const bsApi = {
   brawlers: () => get<{ items: ApiBrawler[] }>('/brawlers?limit=500'),
   topPlayers: (country: string, limit = 200) =>
     get<{ items: { tag: string; name: string }[] }>(`/rankings/${encodeURIComponent(country)}/players?limit=${limit}`),
+  player: (tag: string) => get<unknown>(`/players/${enc(tag)}`),
   battlelog: (tag: string) => get<{ items: ApiBattleItem[] }>(`/players/${enc(tag)}/battlelog`),
 };

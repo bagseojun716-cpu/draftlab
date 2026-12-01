@@ -10,11 +10,14 @@ export type SiteSource = 'brawlup-tier' | 'brawlup-page' | 'brawlup-modes' | 'br
 export interface FactSource {
   site(source: SiteSource): Map<string, any>;
   abilities(key: string): Abilities;
+  /** Does the game have buffies for this brawler? */
+  buffies(key: string): boolean;
 }
 const NONE: Abilities = { sp: [], gadget: [], gear: [], hyper: [] };
-let source: FactSource = { site: () => new Map(), abilities: () => NONE };
+let source: FactSource = { site: () => new Map(), abilities: () => NONE, buffies: () => false };
 export const provideFacts = (s: FactSource) => {
   source = s;
 };
 export const siteFacts = (s: SiteSource) => source.site(s);
 export const getAbilities = (key: string) => source.abilities(key);
+export const hasBuffies = (key: string) => source.buffies(key);

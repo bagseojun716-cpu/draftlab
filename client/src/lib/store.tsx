@@ -1,6 +1,8 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Brawler, MapInfo, Role } from '../../../shared/types.ts';
+import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { api } from './api.ts';
+import { loadInventory, saveInventory } from './collection.ts';
 
 export const ROLE_LABEL: Record<Role, string> = {
   tank: '탱커',
@@ -13,17 +15,6 @@ export const ROLE_LABEL: Record<Role, string> = {
   unknown: '미분류',
 };
 
-export const ROLE_COLOR: Record<Role, string> = {
-  tank: '#e0a33a',
-  assassin: '#c260ff',
-  damage: '#ff6b5a',
-  marksman: '#4cc3ff',
-  thrower: '#7bd66a',
-  support: '#ff8fc8',
-  controller: '#6f8bff',
-  unknown: '#7a8399',
-};
-
 interface Ctx {
   roster: Brawler[];
   byKey: Map<string, Brawler>;
@@ -31,6 +22,9 @@ interface Ctx {
   modes: Record<string, { ko: string; en: string }>;
   mains: string[];
   setMains: (m: string[]) => void;
+  /** The player's own brawlers; null until they are read or marked by hand. */
+  inventory: Inventory | null;
+  setInventory: (i: Inventory | null) => void;
   reload: () => Promise<void>;
   name: (key: string) => string;
   modeName: (mode: string | null | undefined) => string;
@@ -67,6 +61,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [reload]);
 
+  const [inventory, setInventoryState] = useState<Inventory | null>(loadInventory);
+  // The app's page and the window over the game share one collection.
+  useEffect(() => {
+    const on = (e: StorageEvent) => e.key === 'draftlab.inventory' && setInventoryState(loadInventory());
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  }, []);
+
   const value = useMemo<Ctx>(() => {
     const byKey = new Map(roster.map((b) => [b.key, b]));
     return {
@@ -79,11 +81,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setMainsState(m);
         localStorage.setItem(MAINS_KEY, JSON.stringify(m));
       },
+      inventory,
+      setInventory: (i) => {
+        saveInventory(i);
+        setInventoryState(i);
+      },
       reload,
       name: (k) => byKey.get(k)?.ko ?? k,
       modeName: (mode) => (mode ? modes[mode]?.ko ?? mode : '모드 미지정'),
     };
-  }, [roster, maps, modes, mains, reload]);
+  }, [roster, maps, modes, mains, inventory, reload]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

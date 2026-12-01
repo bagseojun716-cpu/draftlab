@@ -9,6 +9,7 @@ import { bushiness, isOpen, isWatery, mapFeature } from '../meta/mapFeatures.ts'
 import { LOADOUT_SOURCE, SOMEONE_AVOID, SOMEONE_PAIRS, SOMEONE_SITUATIONS, SOMEONE_VIDEOS, someoneLoadout } from '../meta/someone.ts';
 import { type BrawlUpPage, squash } from '../meta/siteParse.ts';
 import { getAbilities, siteFacts } from './facts.ts';
+import { type Inventory, readiness } from './inventory.ts';
 
 const GEAR_CODE: Record<string, string> = {
   S: 'SHIELD', D: 'DAMAGE', V: 'VISION', P: 'SPEED', H: 'HEALTH', C: 'SUPER CHARGE', R: 'RELOAD SPEED', G: 'GADGET COOLDOWN', M: 'MYTHIC',
@@ -59,7 +60,7 @@ function finish(opts: Raw[]): LoadoutOption[] {
     .map(({ some: _, ...o }) => o);
 }
 
-export function loadout(roster: Brawler[], key: string, map: string | null, mode: string | null, ally: string[], enemy: string[]): LoadoutAdvice {
+export function loadout(roster: Brawler[], key: string, map: string | null, mode: string | null, ally: string[], enemy: string[], inv?: Inventory | null): LoadoutAdvice {
   const roleOf = (k: string): Role => roster.find((b) => b.key === k)?.role ?? 'unknown';
   const f = mapFeature(map);
   const bush = f ? bushiness(f) : 0.5;
@@ -149,17 +150,36 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
     }),
   );
 
+  // The player's own brawler: what is owned comes first, and the advice says when the first choice is missing.
+  const own = inv?.brawlers[key];
+  const ready = inv && own ? readiness(inv, key, { sp: sp[0]?.name, gadget: gadget[0]?.name, gears: gears.slice(0, 2).map((g) => g.name) }) : undefined;
+  const lack: string[] = [];
+  const mine = (list: LoadoutOption[], have: string[], word: string, need: number) => {
+    if (!own || !list.length) return list;
+    const marked = list.map((o) => ({ ...o, owned: have.includes(o.name) }));
+    const got = marked.filter((o) => o.owned);
+    const gone = marked.slice(0, need).filter((o) => !o.owned);
+    const title = (o: LoadoutOption) => (word === '기어' ? o.label : o.name);
+    if (!got.length) lack.push(`${word}${word === '가젯' ? '이' : '가'} 없어요. 얻는다면 ${marked.slice(0, need).map(title).join(', ')}부터예요.`);
+    else if (gone.length) lack.push(`추천 ${word} 중 ${gone.map(title).join(', ')} 미보유. 가진 것 중에 골랐어요.`);
+    return [...got, ...marked.filter((o) => !o.owned)];
+  };
+  const spMine = mine(sp, own?.sp ?? [], '스타파워', 1);
+  const gadgetMine = mine(gadget, own?.gadget ?? [], '가젯', 1);
+  const gearsMine = mine(gears, own?.gear ?? [], '기어', 2);
+
   const video = SOMEONE_VIDEOS.find((v) => v.id === (LOADOUT_SOURCE[key] ?? 'd-_7M5n1iD8'))!;
-  const notes: string[] = [];
+  const notes: string[] = [...lack];
   if (!some) notes.push('섬원 채널이 아직 다루지 않은 브롤러예요. brawl-up 추천과 맵·상대 조합만으로 골랐어요.');
   if (!site) notes.push('brawl-up 추천 세팅을 아직 받지 못했어요.');
   if (map && !f) notes.push('이 맵의 부시 자료가 없어 부시를 보통으로 보고 골랐어요.');
   if (!ab.sp.length) notes.push('스타파워·가젯 목록이 아직 없어요 (공식 API 동기화 필요).');
   return {
     brawler: key,
-    sp,
-    gadget,
-    gears: gears.slice(0, 4),
+    sp: spMine,
+    gadget: gadgetMine,
+    gears: gearsMine.slice(0, 4),
+    ready,
     hyper: ab.hyper[0] ?? null,
     bush: f ? { percent: f.bush, level: bush < 0.34 ? '적음' : bush < 0.67 ? '보통' : '많음' } : null,
     source: some ? { videoId: video.id, date: video.date, about: video.about } : null,

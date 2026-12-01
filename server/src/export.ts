@@ -9,7 +9,7 @@ import path from 'node:path';
 import { type Bundle, isBundle, mergeStats, pack, unpackAbilities, unpackRoster, unpackStats } from '../../shared/engine/bundle.ts';
 import { calibrate } from '../../shared/engine/service.ts';
 import { buildStats } from '../../shared/engine/stats.ts';
-import { getAbilities, getMaps, getRoster, getSettings, loadMatches } from './db.ts';
+import { getAbilities, getBuffies, getMaps, getRoster, getSettings, loadMatches } from './db.ts';
 
 const [out, basePath] = process.argv.slice(2);
 if (!out) throw new Error('usage: export <out.json> [base.json]');
@@ -48,6 +48,7 @@ const bundle = pack({
     const a = getAbilities(k);
     return a.sp.length || !base ? a : unpackAbilities(base, k);
   },
+  buffies: [...new Set([...getBuffies(), ...(base?.buffies ?? [])])].sort(),
   calibration: calibration.calibrated || !base ? calibration : base.calibration,
   windowDays,
   newest: all.length ? all[all.length - 1].ts : (base?.newest ?? null),

@@ -24,8 +24,7 @@ function useUpdate(version: string | undefined): string | null {
   return tag;
 }
 
-/** Inside the Android app: turns the on-screen helper on and off. */
-export function StartCard() {
+export function useNative() {
   const [st, setSt] = useState(nativeStatus);
   useEffect(() => {
     window.__onNativeStatus = () => setSt(nativeStatus());
@@ -36,54 +35,61 @@ export function StartCard() {
       delete window.__onNativeStatus;
     };
   }, []);
+  return { st, refresh: () => setSt(nativeStatus()) };
+}
+
+/** Inside the Android app: the one button that matters, with the steps that lead up to it. */
+export function StartCard({ hasCollection }: { hasCollection: boolean }) {
+  const { st } = useNative();
   const update = useUpdate(st?.version);
   const n = native();
-  if (!n || !st) return null;
-  const updateLine = update && (
-    <p className="warn">
-      새 버전 {update}이 나왔어요.{' '}
-      <button className="btn small-btn" onClick={() => n.openUrl(`https://github.com/${REPO}/releases/latest`)}>
-        받으러 가기
-      </button>
-    </p>
-  );
-  if (st.running)
-    return (
-      <section className="panel start">
-        <h3>게임 화면을 읽고 있어요</h3>
-        <p>브롤스타즈로 돌아가세요. 경쟁전 밴/픽 화면이 뜨면 추천 창이 나타나고 전투가 시작되면 사라져요.</p>
-        <button className="btn" onClick={() => n.stop()}>
-          끄기
-        </button>
-      </section>
-    );
+  if (!n || !st) return <AppLink />;
   return (
-    <section className="panel start">
-      <h3>게임 위에서 쓰기</h3>
-      {updateLine}
-      {!st.overlayAllowed ? (
+    <section className="go">
+      {update && (
+        <button className="btn" onClick={() => n.openUrl(`https://github.com/${REPO}/releases/latest`)}>
+          새 버전 {update} 받기
+        </button>
+      )}
+      {st.running ? (
         <>
-          <ol className="steps">
-            <li>
-              <b>다른 앱 위에 표시</b>를 허용해 주세요. 추천 창을 게임 위에 띄우는 데 필요해요.
-            </li>
-            <li className="muted">
-              ‘제한된 설정’이라고 나오면 <b>앱 정보</b> 오른쪽 위 점 세 개에서 ‘제한된 설정 허용’을 먼저 눌러 주세요.
-            </li>
-          </ol>
-          <button className="btn primary" onClick={() => n.openOverlaySettings()}>
-            다른 앱 위에 표시 허용
-          </button>
-          <button className="btn ghost" onClick={() => n.openAppInfo()}>
-            앱 정보 열기
+          <p>게임 화면을 읽고 있어요. 경쟁전 밴/픽 화면이 뜨면 위쪽 가운데에 추천 바가 나타나고 전투가 시작되면 사라져요.</p>
+          <button className="btn" onClick={() => n.stop()}>
+            끄기
           </button>
         </>
       ) : (
         <>
-          <p>시작을 누르면 안드로이드가 화면 캡처를 허용할지 물어봐요. ‘전체 화면’을 고르고 허용해 주세요. 화면은 폰 안에서만 읽고 저장하거나 보내지 않아요.</p>
-          <button className="btn primary" onClick={() => n.start()}>
-            시작
-          </button>
+          <ol className="go-steps">
+            <li className={st.overlayAllowed ? 'done' : ''}>
+              <b>{st.overlayAllowed ? '✓' : 1}</b>
+              <span>다른 앱 위에 표시 허용</span>
+            </li>
+            <li className={hasCollection ? 'done' : ''}>
+              <b>{hasCollection ? '✓' : 2}</b>
+              <span>내 브롤러 불러오기 (선택)</span>
+            </li>
+          </ol>
+          {st.overlayAllowed ? (
+            <>
+              <button className="btn hot" onClick={() => n.start()}>
+                게임 위에서 시작
+              </button>
+              <p className="small muted">화면 캡처를 허용할지 물으면 ‘전체 화면’을 고르세요. 화면은 폰 안에서만 읽고 저장하거나 보내지 않아요.</p>
+            </>
+          ) : (
+            <>
+              <button className="btn hot" onClick={() => n.openOverlaySettings()}>
+                표시 허용하러 가기
+              </button>
+              <p className="small muted">
+                ‘제한된 설정’이라고 막히면 앱 정보 오른쪽 위 점 세 개에서 ‘제한된 설정 허용’을 먼저 눌러 주세요.
+              </p>
+              <button className="btn ghost small-btn" onClick={() => n.openAppInfo()}>
+                앱 정보 열기
+              </button>
+            </>
+          )}
         </>
       )}
     </section>
@@ -91,14 +97,14 @@ export function StartCard() {
 }
 
 /** On an Android phone's browser: where to get the app that reads the screen by itself. */
-export function AppLink() {
+function AppLink() {
   if (!REPO || !/Android/i.test(navigator.userAgent)) return null;
   return (
-    <section className="panel start">
-      <p>게임 화면을 자동으로 읽으려면 안드로이드 앱을 설치하세요. 이 페이지에서는 픽을 직접 눌러 넣을 수 있어요.</p>
-      <a className="btn" href={`https://github.com/${REPO}/releases/latest/download/DraftLab.apk`}>
+    <section className="go">
+      <a className="btn hot" href={`https://github.com/${REPO}/releases/latest/download/DraftLab.apk`}>
         안드로이드 앱 받기
       </a>
+      <p className="small muted">앱은 게임 위에 떠서 픽 화면을 자동으로 읽어요. 이 페이지에서는 픽을 직접 눌러 넣을 수 있어요.</p>
     </section>
   );
 }

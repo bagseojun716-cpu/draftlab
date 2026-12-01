@@ -19,7 +19,7 @@ const NEW_MS = 2000;
 const PREP_MS = 25_000;
 
 export function useDraft() {
-  const { maps, mains } = useApp();
+  const { maps, mains, inventory } = useApp();
   const [board, setBoardRaw] = useState<Board>(() => {
     try {
       return { ...EMPTY, ...JSON.parse(localStorage.getItem(BOARD_KEY) ?? '{}') } as Board;
@@ -64,12 +64,15 @@ export function useDraft() {
     [board],
   );
 
+  // Once the player has picked, the remaining advice is for teammates, whose collections are unknown.
+  const mine = board.mySeat !== null && board.ally[board.mySeat] ? null : inventory;
+
   // Re-analyse whenever the draft changes.
   useEffect(() => {
     const ac = new AbortController();
     const t = setTimeout(() => {
       api
-        .analyze(state, mains, ac.signal)
+        .analyze(state, mains, mine, ac.signal)
         .then((a) => {
           if (ac.signal.aborted) return;
           setAnalysis(a);
@@ -86,7 +89,7 @@ export function useDraft() {
       clearTimeout(t);
       ac.abort();
     };
-  }, [state, mains, retry]);
+  }, [state, mains, mine, retry]);
 
   const picks = pickCount(board);
   const opened = useRef(true);

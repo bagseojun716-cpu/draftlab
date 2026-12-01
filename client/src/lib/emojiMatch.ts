@@ -34,12 +34,12 @@ function sample(d: Uint8ClampedArray, w: number, h: number, step: number): Sampl
   return { n: xy.length / 2, xy: Int16Array.from(xy), rgb: Float32Array.from(rgb) };
 }
 
-export function buildEmoji(key: string, img: HTMLImageElement): EmojiTemplate {
+export function buildEmoji(key: string, img: ImageBitmap): EmojiTemplate {
   const c = document.createElement('canvas');
   const sizes = SIZES.map((size) => {
-    const k = size / Math.max(img.naturalWidth, img.naturalHeight);
-    const w = (c.width = Math.max(1, Math.round(img.naturalWidth * k)));
-    const h = (c.height = Math.max(1, Math.round(img.naturalHeight * k)));
+    const k = size / Math.max(img.width, img.height);
+    const w = (c.width = Math.max(1, Math.round(img.width * k)));
+    const h = (c.height = Math.max(1, Math.round(img.height * k)));
     const g = c.getContext('2d', { willReadFrequently: true })!;
     g.imageSmoothingQuality = 'high';
     g.drawImage(img, 0, 0, w, h);

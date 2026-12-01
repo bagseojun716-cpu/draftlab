@@ -30,7 +30,7 @@ object Web {
     )
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun setUp(view: WebView, frame: () -> ByteArray?, onLink: (Uri) -> Unit) {
+    fun setUp(view: WebView, frame: () -> ByteArray?, apiKey: () -> String?, onLink: (Uri) -> Unit) {
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -44,6 +44,7 @@ object Web {
                 if (r.url.host != HOST) return null
                 return when (val path = r.url.path.orEmpty()) {
                     "/__frame" -> frame()?.let { ok("image/jpeg", ByteArrayInputStream(it)) } ?: error(404)
+                    "/__player" -> player(r.url.getQueryParameter("tag").orEmpty(), apiKey())
                     "/__site" -> site(r.url.getQueryParameter("url").orEmpty())
                     else -> asset(view.context, path.trimStart('/').ifEmpty { "index.html" })
                 }
@@ -73,6 +74,44 @@ object Web {
         }
     }
 
+    private val TAG = Regex("[0289PYLQGRJCUV]{3,15}")
+
+    /**
+     * One player's collection from the official API. Keys only work from registered addresses and a phone's
+     * address changes, so the request goes through RoyaleAPI's proxy, as the app tells the player.
+     */
+    private fun player(tag: String, key: String?): WebResourceResponse = try {
+        if (!TAG.matches(tag)) error(400)
+        else if (key.isNullOrEmpty()) error(401)
+        else {
+            val c = URL("https://bsproxy.royaleapi.dev/v1/players/%23$tag").openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 8000
+            c.readTimeout = 12000
+            c.setRequestProperty("Authorization", "Bearer $key")
+            c.setRequestProperty("Accept", "application/json")
+            try {
+                if (c.responseCode != 200) error(if (c.responseCode in 400..599) c.responseCode else 502)
+                else ok("application/json", ByteArrayInputStream(read(c.inputStream)))
+            } finally {
+                c.disconnect()
+            }
+        }
+    } catch (e: Exception) {
+        error(502)
+    }
+
+    private fun read(input: InputStream): ByteArray = input.use {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (out.size() < MAX_PAGE) {
+          val n = it.read(buf)
+          if (n < 0) break
+          out.write(buf, 0, n)
+        }
+        out.toByteArray()
+    }
+
     private fun site(address: String): WebResourceResponse = try {
         val url = URL(address)
         require(url.protocol == "https" && url.host in SITES && url.port == -1)
@@ -83,7 +122,7 @@ object Web {
         c.setRequestProperty("User-Agent", AGENT)
         try {
             if (c.responseCode != 200) error(if (c.responseCode in 400..599) c.responseCode else 502)
-            else ok("text/html", ByteArrayInputStream(c.inputStream.use { it.readNBytes(MAX_PAGE) }))
+            else ok("text/html", ByteArrayInputStream(read(c.inputStream)))
         } finally {
             c.disconnect()
         }

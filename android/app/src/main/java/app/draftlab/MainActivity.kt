@@ -23,8 +23,8 @@ class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         web = WebView(this)
-        web.setBackgroundColor(getColor(R.color.board))
-        Web.setUp(web, { null }, ::open)
+        web.setBackgroundColor(getColor(R.color.base))
+        Web.setUp(web, { null }, ::apiKey, ::open)
         web.addJavascriptInterface(Bridge(), "DraftNative")
         setContentView(web)
         if (Build.VERSION.SDK_INT >= 30) {
@@ -55,6 +55,10 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
+
+    /** Kept in the app's private storage, never handed back to a page. */
+    private val account by lazy { getSharedPreferences("account", MODE_PRIVATE) }
+    private fun apiKey(): String? = account.getString("key", null)
 
     private fun tellPage() = web.evaluateJavascript("window.__onNativeStatus && window.__onNativeStatus()", null)
 
@@ -105,6 +109,7 @@ class MainActivity : Activity() {
             .put("version", BuildConfig.VERSION_NAME)
             .put("overlayAllowed", Settings.canDrawOverlays(this@MainActivity))
             .put("running", OverlayService.running)
+            .put("hasKey", !apiKey().isNullOrEmpty())
             .toString()
 
         @JavascriptInterface
@@ -132,7 +137,13 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun setSize(w: Int, h: Int) = Unit
+        fun setApiKey(key: String) {
+            val k = key.trim()
+            account.edit().apply { if (k.isEmpty()) remove("key") else putString("key", k) }.apply()
+        }
+
+        @JavascriptInterface
+        fun place(kind: String, w: Int, h: Int, x: Int, y: Int) = Unit
 
         @JavascriptInterface
         fun frameDone() = Unit

@@ -2,6 +2,8 @@ import { turnInfo } from '../draftOrder.ts';
 import type { Brawler, DataSummary, DraftAnalysis, DraftState, MapNote, Reason, Recommendation, TeamNote } from '../types.ts';
 import { describeMap, mapFeature } from '../meta/mapFeatures.ts';
 import { SOMEONE_NOT_FIRST, WORLD_FINALS } from '../meta/someone.ts';
+import { type Inventory, readiness } from './inventory.ts';
+import { loadout } from './loadout.ts';
 import { type Ctx, type MetaModel, sigmoid } from './model.ts';
 import { matchup, metaParts, roleOnMap, type Scored, scorePicks, someoneTier, WEIGHTS, zscores } from './scoring.ts';
 
@@ -9,7 +11,7 @@ const pct = (p: number) => `${(p * 100).toFixed(1)}%`;
 /** logit delta -> approx. percentage points around 50% */
 const pp = (v: number) => `${v >= 0 ? '+' : ''}${(v * 25).toFixed(1)}%p`;
 
-export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftState, ctx: Ctx, mains: string[], summary: DataSummary): DraftAnalysis {
+export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftState, ctx: Ctx, mains: string[], summary: DataSummary, inv?: Inventory | null): DraftAnalysis {
   const byKey = new Map(roster.map((b) => [b.key, b]));
   const ko = (k: string) => byKey.get(k)?.ko ?? k;
   const taken = new Set([...state.bans, ...state.ally, ...state.enemy]);
@@ -67,7 +69,26 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
 
   // ---------- our picks: 40 / 5 / 35 / 20 ----------
   const scored = scorePicks(model, roster, meta, available, state.ally, state.enemy, ctx);
-  const pickRecs = scored.slice(0, 12).map((s) => toRec(s, state.ally, model.winProb([...state.ally, s.key], state.enemy, ctx)));
+  const ready = (key: string) => {
+    if (!inv) return undefined;
+    if (!inv.brawlers[key]) return readiness(inv, key);
+    const a = loadout(roster, key, ctx.map, ctx.mode, state.ally, state.enemy);
+    return readiness(inv, key, { sp: a.sp[0]?.name, gadget: a.gadget[0]?.name, gears: a.gears.slice(0, 2).map((g) => g.name) });
+  };
+  // What the player owns moves the score a little, so a few more than are shown have to be looked at.
+  const candidates = scored.slice(0, inv ? 60 : 12).map((s) => ({ s, r: ready(s.key) }));
+  const pickRecs = candidates
+    .filter(({ r }) => !r || r.owned)
+    .map(({ s, r }) => {
+      const rec = toRec(s, state.ally, model.winProb([...state.ally, s.key], state.enemy, ctx));
+      if (!r) return rec;
+      const own: Reason[] = r.missing.slice(0, 2).map((text, i) => ({ kind: 'risk', text, value: -1 + i * 0.1 }));
+      if (r.familiar) own.push({ kind: 'mains', text: '내가 많이 해 본 브롤러', value: 0.05 });
+      return { ...rec, ready: r, score: Math.max(0, Math.min(100, s.score + r.delta)), reasons: [...own, ...rec.reasons].slice(0, 7) };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12);
+  const unowned = candidates.filter(({ r }) => r && !r.owned).slice(0, 3).map(({ s }) => ({ brawler: s.key, score: s.score }));
 
   // ---------- what the enemy is likely to pick ----------
   const forEnemy = scorePicks(model, roster, meta, available, state.enemy, state.ally, ctx);
@@ -154,6 +175,7 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
       { label: '조합', value: parts.comp },
     ],
     pickRecs,
+    unowned,
     banRecs,
     enemyThreats,
     notes,

@@ -234,7 +234,7 @@ class OverlayService : Service() {
         val themed = ContextThemeWrapper(this, R.style.App)
         val view = WebView(themed)
         view.setBackgroundColor(Color.TRANSPARENT)
-        Web.setUp(view, { frame }, { })
+        Web.setUp(view, { frame }, { null }, { })
         view.addJavascriptInterface(Bridge(), "DraftNative")
         view.isVerticalScrollBarEnabled = false
         web = view
@@ -249,11 +249,12 @@ class OverlayService : Service() {
         view.loadUrl(Web.OVERLAY)
     }
 
+    private var kind = "bar"
     private var wantW = 0
     private var wantH = 0
-    /** Distance from the right edge and the top, remembered between sessions; -1 = not moved yet. */
-    private var fromRight = -1
-    private var fromTop = -1
+    private var wantX = 0
+    private var wantY = 0
+    private val spots by lazy { getSharedPreferences("window", MODE_PRIVATE) }
 
     private fun place() {
         val box = holder ?: return
@@ -264,26 +265,21 @@ class OverlayService : Service() {
             params.alpha = 0f
             params.flags = HIDDEN_FLAGS
         } else {
-            if (fromRight < 0) {
-                val p = getSharedPreferences("window", MODE_PRIVATE)
-                fromRight = p.getInt("right", (8 * density).roundToInt())
-                fromTop = p.getInt("top", d.y * 110 / 900)
-            }
             params.width = (wantW * density).roundToInt().coerceAtMost(d.x - d.y * CLEAR_LEFT / 900)
-            params.height = (wantH * density).roundToInt().coerceAtMost(d.y - d.y * CLEAR_TOP / 900)
+            params.height = (wantH * density).roundToInt().coerceAtMost(d.y)
             params.alpha = 1f
             params.flags = SHOWN_FLAGS
-            settle(d)
+            settle(d, (wantX * density).roundToInt() + spots.getInt("dx_$kind", 0), (wantY * density).roundToInt() + spots.getInt("dy_$kind", 0))
         }
         runCatching { windows.updateViewLayout(box, params) }
     }
 
     /** Keeps the window off the parts of the screen that are read: the left panel and the map title. */
-    private fun settle(d: Point) {
-        val x = (d.x - fromRight - params.width).coerceIn(d.y * CLEAR_LEFT / 900, maxOf(d.y * CLEAR_LEFT / 900, d.x - params.width))
-        val y = fromTop.coerceIn(d.y * CLEAR_TOP / 900, maxOf(d.y * CLEAR_TOP / 900, d.y - params.height))
-        params.x = x
-        params.y = y
+    private fun settle(d: Point, x: Int, y: Int) {
+        val left = d.y * CLEAR_LEFT / 900
+        params.x = x.coerceIn(left, maxOf(left, d.x - params.width))
+        val top = if (params.x < d.y * CLEAR_TITLE / 900) d.y * CLEAR_TOP / 900 else 0
+        params.y = y.coerceIn(top, maxOf(top, d.y - params.height))
     }
 
     /** Lets the header be dragged; taps go to the page as usual. */
@@ -306,7 +302,7 @@ class OverlayService : Service() {
                     return false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val small = wantW < 80
+                    val small = kind == "bar"
                     val inHeader = downY - startY < 36 * density
                     if ((small || inHeader) && (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop)) dragging = true
                     return dragging
@@ -320,15 +316,11 @@ class OverlayService : Service() {
             val d = displaySize()
             when (e.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
-                    fromRight = (d.x - (startX + (e.rawX - downX).roundToInt()) - params.width).coerceAtLeast(0)
-                    fromTop = (startY + (e.rawY - downY).roundToInt()).coerceAtLeast(0)
-                    settle(d)
+                    settle(d, startX + (e.rawX - downX).roundToInt(), startY + (e.rawY - downY).roundToInt())
                     runCatching { windows.updateViewLayout(this, params) }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    fromRight = d.x - params.x - params.width
-                    fromTop = params.y
-                    getSharedPreferences("window", MODE_PRIVATE).edit().putInt("right", fromRight).putInt("top", fromTop).apply()
+                    spots.edit().putInt("dx_$kind", params.x - (wantX * density).roundToInt()).putInt("dy_$kind", params.y - (wantY * density).roundToInt()).apply()
                 }
             }
             return true
@@ -338,16 +330,31 @@ class OverlayService : Service() {
     /** What the advice window may ask of the app. Called on a background thread. */
     inner class Bridge {
         @JavascriptInterface
-        fun status(): String = "{\"version\":\"${BuildConfig.VERSION_NAME}\",\"overlayAllowed\":true,\"running\":true}"
+        fun status(): String {
+            val d = displaySize()
+            val long = (maxOf(d.x, d.y) / density).roundToInt()
+            val short = (minOf(d.x, d.y) / density).roundToInt()
+            return org.json.JSONObject()
+                .put("version", BuildConfig.VERSION_NAME).put("overlayAllowed", true).put("running", true).put("hasKey", false)
+                .put("screen", org.json.JSONObject().put("w", long).put("h", short))
+                .toString()
+        }
 
+        /** Where the page wants the window, in dp. The player may have dragged that kind of window elsewhere. */
         @JavascriptInterface
-        fun setSize(w: Int, h: Int) {
+        fun place(kind: String, w: Int, h: Int, x: Int, y: Int) {
             main.post {
-                wantW = w.coerceIn(0, 600)
+                this@OverlayService.kind = if (kind == "bar") "bar" else "panel"
+                wantW = w.coerceIn(0, 900)
                 wantH = h.coerceIn(0, 600)
+                wantX = x.coerceIn(0, 4000)
+                wantY = y.coerceIn(0, 4000)
                 place()
             }
         }
+
+        @JavascriptInterface
+        fun setApiKey(key: String) = Unit
 
         @JavascriptInterface
         fun frameDone() {
@@ -397,6 +404,7 @@ class OverlayService : Service() {
         /** In units of a screen 900 high. */
         private const val CLEAR_LEFT = 712
         private const val CLEAR_TOP = 100
+        private const val CLEAR_TITLE = 1144
 
         private const val SHOWN_FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED

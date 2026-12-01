@@ -1,5 +1,7 @@
 // Types shared by the server and the web client.
 
+import type { Readiness } from './engine/inventory.ts';
+
 export type Role =
   | 'tank'
   | 'assassin'
@@ -69,6 +71,8 @@ export interface Recommendation {
   /** Estimated win probability for our team if this pick is made (pick recs only). */
   expectedWin?: number;
   reasons: Reason[];
+  /** How ready the player's own brawler is; only when the player's collection is known. */
+  ready?: Readiness;
 }
 
 export interface TeamNote {
@@ -95,6 +99,8 @@ export interface LoadoutOption {
   /** Share of each source in this score, in percent. */
   share: { someone: number; site: number; rule: number };
   why: string[];
+  /** false: the player does not have it. Undefined when the collection is not known. */
+  owned?: boolean;
 }
 
 export interface LoadoutAdvice {
@@ -103,6 +109,8 @@ export interface LoadoutAdvice {
   gadget: LoadoutOption[];
   gears: LoadoutOption[];
   hyper: string | null;
+  /** For the player's own brawler. */
+  ready?: Readiness;
   bush: { percent: number; level: string } | null;
   source: { videoId: string; date: string; about: string } | null;
   notes: string[];
@@ -138,6 +146,8 @@ export interface DraftAnalysis {
   /** How the win probability is built up, in logit units for our side. */
   winBreakdown: { label: string; value: number }[];
   pickRecs: Recommendation[];
+  /** Strong picks left out because the player does not own them. */
+  unowned: { brawler: string; score: number }[];
   banRecs: Recommendation[];
   /** What the enemy is likely to pick next. */
   enemyThreats: Recommendation[];

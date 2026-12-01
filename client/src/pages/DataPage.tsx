@@ -66,7 +66,8 @@ export function DataPage({ status, refresh }: { status: Status | null; refresh: 
   const wins = history.filter((h) => h.winner === 0).length;
 
   return (
-    <div className="data-page">
+    <div className="page data-page">
+      <h1 className="map-title">설정</h1>
       <div className="cards">
         {!STANDALONE && (
         <section className="panel card">

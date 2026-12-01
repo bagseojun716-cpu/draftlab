@@ -4,18 +4,20 @@
  */
 import { type Bundle, isBundle, unpackAbilities, unpackRoster, unpackStats } from '../../../shared/engine/bundle.ts';
 import { analyzeDraft } from '../../../shared/engine/draft.ts';
-import { provideFacts, type SiteSource } from '../../../shared/engine/facts.ts';
+import { hasBuffies, provideFacts, type SiteSource } from '../../../shared/engine/facts.ts';
 import { loadout } from '../../../shared/engine/loadout.ts';
 import { type Ctx, MetaModel } from '../../../shared/engine/model.ts';
 import { META_MIX, WEIGHTS } from '../../../shared/engine/scoring.ts';
 import { brawlerDetail, summarise, tierList } from '../../../shared/engine/service.ts';
 import { addMatches } from '../../../shared/engine/stats.ts';
+import { BUFFIE_BRAWLERS } from '../../../shared/meta/buffies.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
 import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, squash } from '../../../shared/meta/siteParse.ts';
 import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, SOMEONE_VIDEOS } from '../../../shared/meta/someone.ts';
 import type { Brawler, MetaSources, Role, Settings, Status } from '../../../shared/types.ts';
 import type { Api, UserMatch } from './api.ts';
-import { native, sitePage } from './native.ts';
+import { parsePlayer } from '../../../shared/engine/inventory.ts';
+import { native, playerJson, sitePage } from './native.ts';
 import type { TaughtImage } from './recognizer.ts';
 
 const HOUR = 3600_000;
@@ -131,6 +133,7 @@ provideFacts({
     return new Map();
   },
   abilities: (k) => unpackAbilities(world!.bundle, k),
+  buffies: (k) => (world!.bundle.buffies?.length ? world!.bundle.buffies : BUFFIE_BRAWLERS).includes(k),
 });
 
 async function refreshSites(force = false): Promise<string> {
@@ -214,19 +217,24 @@ export const localApi: Api = {
     const w = await open();
     return brawlerDetail(w.model, w.roster, key, ctxOf(w, mode, map));
   },
-  analyze: async (state, mains) => {
+  analyze: async (state, mains, inventory) => {
     const w = await open();
     void update();
     const ctx = ctxOf(w, state.mode, state.map);
-    return analyzeDraft(w.model, w.roster, state, ctx, mains, sum(w, ctx));
+    return analyzeDraft(w.model, w.roster, state, ctx, mains, sum(w, ctx), inventory);
   },
   loadout: async (b) => {
     const w = await open();
     // The preparation screen lasts 15 seconds: never wait long for a website.
     await Promise.race([Promise.all(b.brawlers.map(sitePageOf)), new Promise((r) => setTimeout(r, 1200))]);
     const ctx = ctxOf(w, b.mode, b.map);
-    return b.brawlers.map((k) => loadout(w.roster, k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy));
+    return b.brawlers.map((k) => loadout(w.roster, k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, k === b.mine ? b.inventory : null));
   },
+  parts: async () => {
+    const w = await open();
+    return Object.fromEntries(w.roster.map((b) => [b.key, { ...unpackAbilities(w.bundle, b.key), buffies: hasBuffies(b.key) }]));
+  },
+  player: async (tag) => parsePlayer(await playerJson(tag)),
   status: async () => {
     const w = await open();
     const mine = load<UserMatch[]>('draftlab.matches', []).length;

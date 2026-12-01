@@ -3,6 +3,8 @@ import { STANDALONE } from './mode.ts';
 
 const CDN = 'https://cdn.brawlify.com/brawlers';
 export const portraitUrl = (id: number) => (STANDALONE ? `${CDN}/borderless/${id}.png` : `/api/portrait/${id}`);
+/** The full figure, only shown, never read. */
+export const artUrl = (id: number) => `${CDN}/model/${id}.png`;
 export const emojiUrl = (id: number) => (STANDALONE ? `${CDN}/emoji/${id}.png` : `/api/emoji/${id}`);
 
 const STORE = 'draftlab-art';
@@ -19,15 +21,18 @@ async function picture(url: string): Promise<Blob> {
   return blob;
 }
 
-/** An image whose pixels may be read. Kept on the device, so recognition works without a connection later. */
-export async function loadArt(url: string): Promise<HTMLImageElement> {
-  const src = url.startsWith('data:') ? url : URL.createObjectURL(await picture(url));
+/**
+ * An image whose pixels may be read. Kept on the device, so recognition works without a connection later.
+ * Bitmaps rather than <img>.decode(): browsers put the latter off while a page is in the background,
+ * which is where the window over the game starts.
+ */
+export async function loadArt(url: string): Promise<ImageBitmap> {
+  if (!url.startsWith('data:')) return createImageBitmap(await picture(url));
   const img = new Image();
-  img.src = src;
-  try {
-    await img.decode();
-  } finally {
-    if (src !== url) URL.revokeObjectURL(src);
-  }
-  return img;
+  await new Promise<void>((ok, bad) => {
+    img.onload = () => ok();
+    img.onerror = () => bad(new Error('그림을 읽지 못함'));
+    img.src = url;
+  });
+  return createImageBitmap(img);
 }

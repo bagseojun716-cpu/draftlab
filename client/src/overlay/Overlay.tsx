@@ -1,29 +1,32 @@
 /**
- * The small window over the game. It stays out of the part of the screen that is read (left panel
- * and map title), appears by itself on the draft screen and disappears when the battle starts.
+ * The advice over the game. At rest it is a small bar in the empty gap between the map title and the
+ * filter buttons, so no brawler is ever covered; the list opens only when the player taps the bar and
+ * closes by itself. It appears on the draft screen and disappears when the battle starts.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LoadoutAdvice, LoadoutOption, Recommendation } from '../../../shared/types.ts';
 import { Avatar } from '../components/Avatar.tsx';
-import { PARTS, type RecKind } from '../components/RecList.tsx';
+import { useLoadout } from '../components/LoadoutPanel.tsx';
+import { Parts, type RecKind, Ready } from '../components/RecList.tsx';
 import { api } from '../lib/api.ts';
 import { compact, type Kind, slotId, steps } from '../lib/board.ts';
 import { FrameReader } from '../lib/frameReader.ts';
 import { prepareMapNames } from '../lib/mapTitle.ts';
-import { native } from '../lib/native.ts';
+import { useFlip } from '../lib/motion.ts';
+import { native, nativeStatus } from '../lib/native.ts';
 import { prepareDigits } from '../lib/pickOrder.ts';
 import { EMPTY_KEY, Recognizer, type SlotResult } from '../lib/recognizer.ts';
 import { matchesQuery, pct, useApp } from '../lib/store.tsx';
 import { type Slot, useDraft } from '../lib/useDraft.ts';
+import { barPlace, panelPlace } from './place.ts';
 
 /** The advice stays this long after the draft screen is gone, for the 15-second preparation screen. */
 const PREP_SHOW_MS = 32_000;
 /** A draft screen that was away this long is the next match's. */
 const NEW_DRAFT_MS = 45_000;
+/** The list never stays over the brawlers for longer than this without being touched. */
+const OPEN_MS = 12_000;
 const CONSONANTS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'];
-const RAIL = { w: 176, h: 306 };
-const WIDE = { w: 244, h: 306 };
-const DOT = { w: 52, h: 52 };
 
 type View = { at: 'list' } | { at: 'rec'; key: string } | { at: 'slots' } | { at: 'pick'; slot: Slot };
 
@@ -31,7 +34,8 @@ export function Overlay() {
   const { roster, maps, name } = useApp();
   const d = useDraft();
   const { board, analysis, prep } = d;
-  const [small, setSmall] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [touched, setTouched] = useState(0);
   const [tab, setTab] = useState<RecKind | null>(null);
   const [view, setView] = useState<View>({ at: 'list' });
   const [leftAt, setLeftAt] = useState(0);
@@ -87,6 +91,7 @@ export function Overlay() {
         if (r?.draft) {
           if (!wasDraft) {
             setClosed(false);
+            setOpen(false);
             // A draft after a battle, or the first one since the app was started, begins on an empty board.
             if (Date.now() - left > NEW_DRAFT_MS) reset.current();
           }
@@ -111,7 +116,7 @@ export function Overlay() {
     };
   }, [setScreen]);
 
-  // ---------- when to show ----------
+  // ---------- when and where to show ----------
   const [, tick] = useState(0);
   const late = leftAt > 0 && Date.now() - leftAt < PREP_SHOW_MS && prep;
   useEffect(() => {
@@ -119,12 +124,21 @@ export function Overlay() {
     const id = setTimeout(() => tick((n) => n + 1), PREP_SHOW_MS - (Date.now() - leftAt) + 50);
     return () => clearTimeout(id);
   }, [late, leftAt]);
-  const shown = !closed && (d.screen === true || late);
-  const size = !shown ? { w: 0, h: 0 } : small ? DOT : prep || view.at !== 'list' ? WIDE : RAIL;
   useEffect(() => {
-    const h = Math.min(size.h, Math.max(200, window.screen.height - 70));
-    native()?.setSize(size.w, size.w ? h : 0);
-  }, [size.w, size.h]);
+    if (!open) return;
+    const id = setTimeout(() => setOpen(false), OPEN_MS);
+    return () => clearTimeout(id);
+  }, [open, touched]);
+  const shown = !closed && (d.screen === true || late);
+  const screen = useMemo(() => nativeStatus()?.screen ?? { w: Math.max(window.screen.width, window.screen.height), h: Math.min(window.screen.width, window.screen.height) }, []);
+  const bar = barPlace(screen);
+  useEffect(() => {
+    const n = native();
+    if (!n) return;
+    if (!shown) return n.place('bar', 0, 0, 0, 0);
+    const p = open ? panelPlace(screen) : bar;
+    n.place(open ? 'panel' : 'bar', p.w, p.h, p.x, p.y);
+  }, [shown, open, screen, bar.x, bar.y, bar.w, bar.h]);
 
   // ---------- what to show ----------
   const autoTab: RecKind = d.banPhase ? 'ban' : 'pick';
@@ -134,15 +148,16 @@ export function Overlay() {
   useEffect(() => {
     setTab(null);
     setView({ at: 'list' });
-  }, [autoTab, myTurn, prep]);
-  useEffect(() => {
-    if (myTurn || prep) setSmall(false);
-  }, [myTurn, prep]);
+  }, [autoTab, prep]);
   const curTab = tab ?? autoTab;
-  const recs = (curTab === 'pick' ? analysis?.pickRecs : curTab === 'ban' ? analysis?.banRecs : analysis?.enemyThreats) ?? [];
+  const all = (k: RecKind) => (k === 'pick' ? analysis?.pickRecs : k === 'ban' ? analysis?.banRecs : analysis?.enemyThreats) ?? [];
+  const recs = all(curTab);
+  const best = all(autoTab);
   const before = mine && !mine.key ? list.filter((s) => s.n < mine.n && !s.key).length : 0;
-  const head = prep ? '추천 세팅' : d.banPhase ? `밴 ${compact(board.bans).length}/6` : myTurn ? '내 차례!' : before ? `${before}픽 뒤 내 차례` : list.find((s) => s.n === now[0])?.side === 'ally' ? '우리 팀 차례' : '상대 차례';
+  const head = prep ? '추천 세팅' : d.banPhase ? `밴 ${compact(board.bans).length}/6` : myTurn ? '내 차례' : before ? `${before}픽 뒤 내 차례` : list.find((s) => s.n === now[0])?.side === 'ally' ? '우리 팀 차례' : '상대 차례';
   const unread = results.filter((r) => r.locked && !r.key).length;
+  const kit = useLoadout(board.map, board.mode, prep ? board.ally : [], d.state.enemy, board.mySeat);
+  const rows = useFlip<HTMLOListElement>(recs.map((r) => r.brawler).join() + open);
 
   const correct = async (slot: Slot, key: string) => {
     const r = results.find((x) => x.slot.kind === slot.kind && x.slot.i === slot.i);
@@ -156,15 +171,44 @@ export function Overlay() {
   };
 
   if (!shown) return null;
-  if (small)
+  if (!open) {
+    const mineKit = kit.data.find((a) => a.brawler === (kit.mine ?? kit.keys[0]));
     return (
-      <button className="dot-button" onClick={() => setSmall(false)} aria-label="추천 열기">
-        {recs[0] ? <Avatar k={recs[0].brawler} size={44} /> : 'D'}
+      <button
+        className={`bar${bar.slim ? ' slim' : ''}${myTurn ? ' turn' : ''}`}
+        onClick={() => {
+          setOpen(true);
+          setTouched((n) => n + 1);
+        }}
+        aria-label="추천 자세히 보기"
+      >
+        {problem ? (
+          <span className="bar-text">{problem}</span>
+        ) : prep && mineKit ? (
+          <KitLine a={mineKit} name={name} slim={bar.slim} />
+        ) : (
+          best.slice(0, 3).map((r, i) => (
+            <span key={r.brawler} className={`bar-cell${i === 0 ? ' first' : ''}`}>
+              {bar.slim ? (
+                <span className="bar-text">
+                  {i + 1} {name(r.brawler)} {r.score.toFixed(0)}
+                </span>
+              ) : (
+                <>
+                  <Avatar k={r.brawler} size={bar.h - 6} struck={d.banPhase} />
+                  <span className="bar-score">{r.score.toFixed(0)}</span>
+                </>
+              )}
+            </span>
+          ))
+        )}
+        {unread > 0 && <span className="bar-ask">?</span>}
       </button>
     );
+  }
 
   return (
-    <section className={`ov${myTurn ? ' turn' : ''}`}>
+    <section className={`ov${myTurn ? ' turn' : ''}`} onPointerDown={() => setTouched((n) => n + 1)}>
       <header className="ov-head">
         {view.at !== 'list' && (
           <button className="ov-x" aria-label="뒤로" onClick={() => setView({ at: 'list' })}>
@@ -172,10 +216,10 @@ export function Overlay() {
           </button>
         )}
         <span className="ov-title">{head}</span>
-        <button className="ov-x" aria-label="작게" onClick={() => setSmall(true)}>
-          –
+        <button className="ov-hide" onClick={() => setClosed(true)}>
+          이번 판 숨기기
         </button>
-        <button className="ov-x" aria-label="이번 판은 닫기" onClick={() => setClosed(true)}>
+        <button className="ov-x" aria-label="접기" onClick={() => setOpen(false)}>
           ×
         </button>
       </header>
@@ -196,15 +240,18 @@ export function Overlay() {
           onPick={(k) => void correct(view.slot, k)}
         />
       ) : prep ? (
-        <Loadout ally={board.ally} enemy={d.state.enemy} map={board.map} mode={board.mode} mySeat={board.mySeat} />
+        <Kit all={kit.data} keys={kit.keys} mine={kit.mine} />
       ) : (
-        <ol className="ov-list">
-          {recs.slice(0, 8).map((r) => (
-            <li key={r.brawler}>
+        <ol className="ov-list" ref={rows}>
+          {recs.slice(0, 8).map((r, i) => (
+            <li key={r.brawler} data-flip={r.brawler}>
               <button onClick={() => setView({ at: 'rec', key: r.brawler })}>
-                <Avatar k={r.brawler} size={36} />
-                <span className="ov-name">{name(r.brawler)}</span>
-                <span className="ov-score">{r.score.toFixed(0)}</span>
+                <Avatar k={r.brawler} size={40} />
+                <span>
+                  <span className="ov-name">{name(r.brawler)}</span>
+                  <span className="ov-sub">{r.ready?.missing[0] ?? r.reasons[0]?.text ?? ''}</span>
+                </span>
+                <span className={`ov-score${i === 0 ? ' first' : ''}`}>{r.score.toFixed(0)}</span>
               </button>
             </li>
           ))}
@@ -225,11 +272,27 @@ export function Overlay() {
               </button>
             ))}
           <button className={unread ? 'ask' : ''} onClick={() => setView({ at: 'slots' })}>
-            {unread ? `?${unread}` : '고치기'}
+            {unread ? `모르는 칸 ${unread}` : '고치기'}
           </button>
         </footer>
       )}
     </section>
+  );
+}
+
+/** "1번 가젯, 2번 스타파워 / 보호막 + 시야": enough to set the brawler without opening anything. */
+function KitLine({ a, name, slim }: { a: LoadoutAdvice; name: (k: string) => string; slim: boolean }) {
+  const has = (o?: LoadoutOption) => o && o.owned !== false;
+  const top = [has(a.sp[0]) && a.sp[0].label, has(a.gadget[0]) && a.gadget[0].label].filter(Boolean).join(' ');
+  const gears = a.gears.slice(0, 2).filter(has).map((g) => g.label).join(' + ');
+  return (
+    <>
+      {!slim && <Avatar k={a.brawler} size={36} />}
+      <span className="bar-kit">
+        <b>{top || `${name(a.brawler)} 세팅`}</b>
+        <span>{gears || '기어 없음'}</span>
+      </span>
+    </>
   );
 }
 
@@ -239,25 +302,12 @@ function Detail({ rec, kind }: { rec?: Recommendation; kind: RecKind }) {
   return (
     <div className="ov-body">
       <div className="ov-who">
-        <Avatar k={rec.brawler} size={44} />
+        <Avatar k={rec.brawler} size={48} />
         <span className="ov-big">{name(rec.brawler)}</span>
-        <span className="ov-score">{rec.score.toFixed(0)}</span>
+        <span className="ov-score first">{rec.score.toFixed(0)}</span>
       </div>
-      {kind !== 'ban' && (
-        <div className="ov-parts">
-          {PARTS.filter(([p]) => rec.weights[p] > 0).map(([p, label]) => {
-            const v = Math.max(-2.5, Math.min(2.5, rec.parts[p]));
-            return (
-              <span key={p} className="ov-part">
-                {label}
-                <span className="part-bar">
-                  <i className={v >= 0 ? 'up' : 'down'} style={v >= 0 ? { left: '50%', width: `${v * 20}%` } : { right: '50%', width: `${-v * 20}%` }} />
-                </span>
-              </span>
-            );
-          })}
-        </div>
-      )}
+      {kind !== 'ban' && <Parts rec={rec} />}
+      <Ready rec={rec} />
       <ul className="ov-why">
         {kind === 'pick' && rec.expectedWin !== undefined && <li>예상 승률 {pct(rec.expectedWin, 0)}</li>}
         {rec.reasons.map((x) => (
@@ -280,8 +330,8 @@ function Slots({ board, results, onSlot }: { board: ReturnType<typeof useDraft>[
         const k = board[kind][i];
         const r = results.find((q) => q.slot.id === slotId(kind, i));
         return (
-          <button key={i} onClick={() => onSlot({ kind, i })} aria-label={k ? name(k) : `${title} ${x + 1}`} className={kind === 'ally' && board.mySeat === i ? 'seat' : ''}>
-            {k ? <Avatar k={k} size={40} struck={kind === 'bans'} /> : <span className={`ov-empty${r?.locked ? ' ask' : ''}`}>{r?.locked ? '?' : ''}</span>}
+          <button key={i} onClick={() => onSlot({ kind, i })} aria-label={k ? name(k) : `${title} ${x + 1}`} className={kind === 'ally' && board.mySeat === i ? 'seat-mine' : ''}>
+            {k ? <Avatar k={k} size={44} struck={kind === 'bans'} /> : <span className={`ov-empty${r?.locked ? ' ask' : ''}`}>{r?.locked ? '?' : ''}</span>}
           </button>
         );
       })}
@@ -301,7 +351,7 @@ function Slots({ board, results, onSlot }: { board: ReturnType<typeof useDraft>[
 function Pick({ slot, mySeat, onSeat, onPick }: { slot: Slot; mySeat: number | null; onSeat: () => void; onPick: (k: string) => void }) {
   const { roster } = useApp();
   const [q, setQ] = useState('');
-  const list = useMemo(() => roster.filter((b) => b.key !== EMPTY_KEY && (!q || matchesQuery(b, q))).filter((b) => !q || startsWith(b.ko, q)), [roster, q]);
+  const list = useMemo(() => roster.filter((b) => b.key !== EMPTY_KEY && (!q || (matchesQuery(b, q) && startsWith(b.ko, q)))), [roster, q]);
   return (
     <div className="ov-body">
       <div className="ov-cho">
@@ -312,14 +362,14 @@ function Pick({ slot, mySeat, onSeat, onPick }: { slot: Slot; mySeat: number | n
         ))}
         {slot.kind === 'ally' && mySeat !== slot.i && (
           <button className="wide" onClick={onSeat}>
-            내 자리
+            여기가 내 자리
           </button>
         )}
       </div>
       <div className="ov-grid">
         {list.map((b) => (
           <button key={b.key} onClick={() => onPick(b.key)}>
-            <Avatar k={b.key} size={42} />
+            <Avatar k={b.key} size={46} />
             <span>{b.ko}</span>
           </button>
         ))}
@@ -334,32 +384,27 @@ function startsWith(ko: string, c: string): boolean {
   return first === c || (({ ㄱ: 'ㄲ', ㄷ: 'ㄸ', ㅂ: 'ㅃ', ㅅ: 'ㅆ', ㅈ: 'ㅉ' }) as Record<string, string>)[c] === first;
 }
 
-function Loadout({ ally, enemy, map, mode, mySeat }: { ally: (string | null)[]; enemy: string[]; map: string | null; mode: string | null; mySeat: number | null }) {
+function Kit({ all, keys, mine }: { all: LoadoutAdvice[]; keys: string[]; mine: string | null }) {
   const { name } = useApp();
-  const keys = compact(ally);
-  const [all, setAll] = useState<LoadoutAdvice[]>([]);
   const [sel, setSel] = useState<string | null>(null);
-  const id = [map, mode, ...keys, '|', ...enemy].join();
-  const load = useCallback(() => api.loadout({ brawlers: keys, map, mode, ally: keys, enemy }).then(setAll), [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (keys.length) void load().catch(() => setAll([]));
-  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
-  const key = sel && keys.includes(sel) ? sel : ((mySeat !== null ? ally[mySeat] : null) ?? keys[0]);
+  const key = sel && keys.includes(sel) ? sel : (mine ?? keys[0]);
   const a = all.find((x) => x.brawler === key);
-  const item = (label: string, o?: LoadoutOption, gear = false) =>
-    o && (
+  const item = (title: string, o?: LoadoutOption, gear = false) => {
+    const none = !o || o.owned === false;
+    return (
       <div className="ov-item">
-        <span>{gear ? label : o.label}</span>
-        <b>{gear ? o.label : o.name}</b>
-        <i>{o.why[0] ?? ''}</i>
+        <span>{gear || !o ? title : o.label}</span>
+        <b>{none ? '없음' : gear ? o.label : o.name}</b>
+        <i>{none ? (o ? `얻는다면 ${gear ? o.label : o.name}` : '') : (o.why[0] ?? '')}</i>
       </div>
     );
+  };
   return (
     <div className="ov-body">
       <div className="ov-who">
         {keys.map((k) => (
-          <button key={k} className={`ov-pick${k === key ? ' on' : ''}`} onClick={() => setSel(k)}>
-            <Avatar k={k} size={k === key ? 42 : 32} dim={k !== key} />
+          <button key={k} className={k === key ? 'on' : ''} onClick={() => setSel(k)} aria-label={name(k)}>
+            <Avatar k={k} size={k === key ? 44 : 34} dim={k !== key} />
           </button>
         ))}
         <span className="ov-big">{key ? name(key) : ''}</span>
@@ -368,8 +413,13 @@ function Loadout({ ally, enemy, map, mode, mySeat }: { ally: (string | null)[]; 
         <>
           {item('스타파워', a.sp[0])}
           {item('가젯', a.gadget[0])}
-          {item('기어 1', a.gears[0], true)}
-          {item('기어 2', a.gears[1], true)}
+          {item('기어', a.gears[0], true)}
+          {item('기어', a.gears[1], true)}
+          {a.notes.slice(0, 2).map((n) => (
+            <p key={n} className="ov-note">
+              {n}
+            </p>
+          ))}
         </>
       )}
     </div>

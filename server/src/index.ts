@@ -5,11 +5,13 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { z } from 'zod';
 import { analyzeDraft } from '../../shared/engine/draft.ts';
 import { provideFacts } from '../../shared/engine/facts.ts';
+import { cleanTag, type Inventory, parsePlayer } from '../../shared/engine/inventory.ts';
 import { loadout } from '../../shared/engine/loadout.ts';
 import { META_MIX, WEIGHTS } from '../../shared/engine/scoring.ts';
 import { MODES } from '../../shared/meta/seed.ts';
 import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, SOMEONE_VIDEOS } from '../../shared/meta/someone.ts';
 import type { DraftState, Role, Status } from '../../shared/types.ts';
+import { bsApi, BsApiError } from './collector/bsApi.ts';
 import { collectorStatus, runCollector, startScheduler } from './collector/crawler.ts';
 import { config, ROOT } from './config.ts';
 import {
@@ -18,6 +20,7 @@ import {
   db,
   deleteTemplate,
   getAbilities,
+  getBuffies,
   getRoster,
   listTemplates,
   getSettings,
@@ -35,7 +38,7 @@ import { phoneFrame, phoneStatus, startPhone, stopPhone } from './phone/phone.ts
 import { keepVideo, openVideo, Unsupported } from './phone/video.ts';
 import { analyzeScreenshot, visionAvailable } from './vision/analyze.ts';
 
-provideFacts({ site: (s) => siteFacts(s === 'brawlup-modes' ? 'brawlup-page' : s), abilities: getAbilities });
+provideFacts({ site: (s) => siteFacts(s === 'brawlup-modes' ? 'brawlup-page' : s), abilities: getAbilities, buffies: (k) => getBuffies().has(k) });
 
 const app = express();
 app.disable('x-powered-by');
@@ -73,7 +76,13 @@ const DraftBody = z.object({
     enemy: z.array(z.string()).max(3),
   }),
   mains: z.array(z.string()).default([]),
+  inventory: z.any().optional(),
 });
+/** The player's collection comes from the page; only its shape is trusted. */
+const asInventory = (x: unknown): Inventory | null => {
+  const i = x as Inventory | null;
+  return i && typeof i === 'object' && i.brawlers && typeof i.brawlers === 'object' ? i : null;
+};
 
 // ---------- meta ----------
 app.get('/api/brawlers', (_req, res) => {
@@ -117,10 +126,10 @@ app.get('/api/brawler/:key', (req, res) => {
 app.post(
   '/api/draft/analyze',
   wrap((req, res) => {
-    const { state, mains } = DraftBody.parse(req.body);
+    const { state, mains, inventory } = DraftBody.parse(req.body);
     const ctx = resolveCtx(state.mode, state.map);
     const { model } = getModel();
-    res.json(analyzeDraft(model, getRoster(), state as DraftState, ctx, mains, summary(ctx)));
+    res.json(analyzeDraft(model, getRoster(), state as DraftState, ctx, mains, summary(ctx), asInventory(inventory)));
   }),
 );
 
@@ -205,10 +214,34 @@ app.post(
   '/api/loadout',
   wrap((req, res) => {
     const b = z
-      .object({ brawlers: z.array(z.string()).min(1).max(3), map: z.string().nullable(), mode: z.string().nullable(), ally: z.array(z.string()).max(3), enemy: z.array(z.string()).max(3) })
+      .object({ brawlers: z.array(z.string()).min(1).max(3), map: z.string().nullable(), mode: z.string().nullable(), ally: z.array(z.string()).max(3), enemy: z.array(z.string()).max(3), mine: z.string().nullish(), inventory: z.any().optional() })
       .parse(req.body);
     const ctx = resolveCtx(b.mode, b.map);
-    res.json(b.brawlers.map((k) => loadout(getRoster(), k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy)));
+    res.json(b.brawlers.map((k) => loadout(getRoster(), k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, k === b.mine ? asInventory(b.inventory) : null)));
+  }),
+);
+
+// ---------- the player's own collection ----------
+app.get('/api/parts', (_req, res) => {
+  res.json(Object.fromEntries(getRoster().map((b) => [b.key, { ...getAbilities(b.key), buffies: getBuffies().has(b.key) }])));
+});
+app.get(
+  '/api/player/:tag',
+  wrap(async (req, res) => {
+    const tag = cleanTag(String(req.params.tag));
+    if (!tag) {
+      res.status(400).json({ error: '플레이어 태그를 확인해 주세요.' });
+      return;
+    }
+    if (!config.bsToken) {
+      res.status(400).json({ error: '.env에 공식 API 키가 있어야 해요.' });
+      return;
+    }
+    try {
+      res.json(parsePlayer(await bsApi.player(tag)));
+    } catch (e) {
+      res.status(502).json({ error: e instanceof BsApiError && e.status === 404 ? '그 태그의 플레이어가 없어요.' : (e as Error).message });
+    }
   }),
 );
 

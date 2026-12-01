@@ -306,7 +306,7 @@ export class Recognizer {
         .map(async (b) => {
           try {
             const img = await loadArt(portraitUrl(b.id!));
-            const w = img.naturalWidth;
+            const w = img.width;
             for (const s of [1, 0.82]) {
               const side = w * s;
               r.pick.push({ key: b.key, d: describe(img, (w - side) / 2, (w - side) / 2, side, side) });
@@ -334,7 +334,7 @@ export class Recognizer {
   async addTaught(t: TaughtImage) {
     if (t.kind === 'map') return; // taught by an older version; names are read without teaching now
     const img = await loadArt(t.image);
-    const { naturalWidth: w, naturalHeight: h } = img;
+    const { width: w, height: h } = img;
     if (t.kind === 'ban') this.ban.push({ key: t.brawler, d: describe(img, 0, 0, w, h, BAN_OPTS), taughtId: t.id });
     else this.pick.push({ key: t.brawler, d: describe(img, 0, 0, w, h), taughtId: t.id });
     this.cache.clear();

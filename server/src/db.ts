@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.ts';
 import type { Abilities } from '../../shared/engine/facts.ts';
+import { BUFFIE_BRAWLERS } from '../../shared/meta/buffies.ts';
 import { MODES, SEED_BRAWLERS, SEED_MAPS } from '../../shared/meta/seed.ts';
 import type { Brawler, Role, Settings } from '../../shared/types.ts';
 
@@ -119,6 +120,19 @@ const WRONG_KO: Record<string, string> = { EMZ: '에메즈', SQUEAK: '스퀵' };
 }
 
 export type { Abilities };
+
+// Brawlers seen with buffies; the API only says what a player owns, not what exists.
+db.exec('CREATE TABLE IF NOT EXISTS buffies (brawler TEXT PRIMARY KEY)');
+let buffieCache: Set<string> | null = null;
+export function getBuffies(): Set<string> {
+  buffieCache ??= new Set([...BUFFIE_BRAWLERS, ...(db.prepare('SELECT brawler FROM buffies').all() as { brawler: string }[]).map((r) => r.brawler)]);
+  return buffieCache;
+}
+export function addBuffie(key: string) {
+  if (getBuffies().has(key)) return;
+  db.prepare('INSERT OR IGNORE INTO buffies (brawler) VALUES (?)').run(key);
+  buffieCache = null;
+}
 let abilityCache: Map<string, Abilities> | null = null;
 export function getAbilities(key: string): Abilities {
   if (!abilityCache) {

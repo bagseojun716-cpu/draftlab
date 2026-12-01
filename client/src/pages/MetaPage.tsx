@@ -31,10 +31,10 @@ export function MetaPage() {
   const scope = map ?? (mode ? modes[mode]?.ko : '전체 모드');
 
   return (
-    <div className="meta-page">
-      <section className="panel context-bar">
-        <div className="field">
-          <span className="label">모드</span>
+    <div className="page meta-page">
+      <section className="meta-bar">
+        <h1 className="map-title">메타</h1>
+        <div>
           <div className="chips">
             <button
               className={`chip${!mode ? ' active' : ''}`}
@@ -59,8 +59,7 @@ export function MetaPage() {
             ))}
           </div>
         </div>
-        <div className="field">
-          <span className="label">맵</span>
+        <div className="row">
           <select value={map ?? ''} onChange={(e) => setMap(e.target.value || null)} disabled={!mode}>
             <option value="">{mode ? '모드 전체' : '모드를 먼저 선택'}</option>
             {maps
@@ -72,8 +71,7 @@ export function MetaPage() {
                 </option>
               ))}
           </select>
-        </div>
-        <div className="seg push">
+        <div className="seg">
           <button className={view === 'tier' ? 'on' : ''} onClick={() => setView('tier')}>
             티어표
           </button>
@@ -81,17 +79,18 @@ export function MetaPage() {
             상세 표
           </button>
         </div>
+        </div>
       </section>
 
       {data && (
-        <p className="muted small pad-x">
-          {scope} · 최근 {data.windowDays}일 · {data.mapMatches.toLocaleString()}경기
+        <p className="muted small">
+          {scope}, 최근 {data.windowDays}일 {data.mapMatches.toLocaleString()}경기
           {data.confidence === 'heuristic' && ' — 실제 데이터가 부족해 역할 기반 추정치가 섞여 있습니다.'}
         </p>
       )}
 
       <div className="meta-main">
-        <section className="panel">
+        <section>
           {data?.confidence === 'heuristic' && view === 'tier' ? (
             <div className="empty">
               <h3>아직 {scope}의 실제 경기 데이터가 없습니다</h3>

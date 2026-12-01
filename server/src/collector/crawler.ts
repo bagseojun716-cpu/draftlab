@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { config } from '../config.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
 import {
+  addBuffie,
   db,
   ensureBrawler,
   getSettings,
@@ -14,6 +15,7 @@ import {
   tx,
 } from '../db.ts';
 import { refreshModel } from '../engine/service.ts';
+import { parsePlayer } from '../../../shared/engine/inventory.ts';
 import { type ApiBattleItem, bsApi, BsApiError } from './bsApi.ts';
 
 const MAX_PLAYERS = 30_000;
@@ -117,6 +119,18 @@ async function syncLeaderboards() {
   state.lastLeaderboardSync = Date.now();
 }
 
+/** A few leaderboard players own every buffie, which shows which brawlers have them. Nothing about the players is kept. */
+async function syncBuffies() {
+  const { items } = await bsApi.topPlayers('global', 8);
+  for (const { tag } of items ?? []) {
+    try {
+      for (const [key, b] of Object.entries(parsePlayer(await bsApi.player(tag)).brawlers)) if (b.buffies.gadget || b.buffies.sp || b.buffies.hyper) addBuffie(key);
+    } catch {
+      /* one player fewer */
+    }
+  }
+}
+
 export async function runCollector(): Promise<RunInfo> {
   if (!config.bsToken) throw new Error('BRAWLSTARS_API_TOKEN이 설정되지 않았습니다.');
   if (state.running) throw new Error('이미 수집 중입니다.');
@@ -124,7 +138,10 @@ export async function runCollector(): Promise<RunInfo> {
   const run: RunInfo = { started: Date.now(), finished: null, players: 0, newMatches: 0, errors: 0, message: '' };
   const logId = Number(db.prepare('INSERT INTO crawl_log (started) VALUES (?)').run(run.started).lastInsertRowid);
   try {
-    if (Date.now() - state.lastRosterSync > ROSTER_SYNC_MS) await syncRoster();
+    if (Date.now() - state.lastRosterSync > ROSTER_SYNC_MS) {
+      await syncRoster();
+      await syncBuffies();
+    }
     const known = (db.prepare('SELECT COUNT(*) AS n FROM players').get() as { n: number }).n;
     if (known < 50 || Date.now() - state.lastLeaderboardSync > LEADERBOARD_SYNC_MS) await syncLeaderboards();
 
