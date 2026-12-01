@@ -1,10 +1,14 @@
 ﻿# 앱 서명 키를 만들어 GitHub 비밀값으로 넣습니다. 저장소 주인이 한 번만 실행하세요.
 # 키와 비밀번호는 이 PC의 사용자 폴더에도 보관됩니다. 잃어버리면 설치한 앱을 업데이트할 수 없어요.
 $ErrorActionPreference = 'Stop'
+# 값을 gh로 넘길 때 앞에 보이지 않는 글자(BOM)가 붙지 않게 합니다.
+$OutputEncoding = New-Object System.Text.ASCIIEncoding
 $gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
 if (-not $gh) { $gh = "$env:ProgramFiles\GitHub CLI\gh.exe" }
 $openssl = "$env:ProgramFiles\Git\mingw64\bin\openssl.exe"
 if (-not (Test-Path $openssl)) { $openssl = "$env:ProgramFiles\Git\usr\bin\openssl.exe" }
+$conf = "$env:ProgramFiles\Git\mingw64\etc\ssl\openssl.cnf"
+if (Test-Path $conf) { $env:OPENSSL_CONF = $conf }
 $keep = Join-Path $env:USERPROFILE 'DraftLab-signing'
 $p12 = Join-Path $keep 'draftlab.p12'
 $pwFile = Join-Path $keep 'password.txt'
