@@ -1,0 +1,26 @@
+node_modules/
+dist/
+dist-web/
+*.tsbuildinfo
+
+# keys, data and pictures that stay on this PC
+.env
+*.db
+*.db-shm
+*.db-wal
+/data/
+/ci-data/
+/*.jpg
+/scripts/pair-wifi.cmd
+.claude/
+
+# android
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/local.properties
+*.keystore
+*.jks
+*.p12
+*.pem

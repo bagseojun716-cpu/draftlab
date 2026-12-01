@@ -1,0 +1,42 @@
+# A tag like v1.2.3 becomes a release with the signed app.
+name: 앱 배포
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.v.outputs.number }}
+    steps:
+      - id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "number=${TAG#v}" >> "$GITHUB_OUTPUT"
+  apk:
+    needs: version
+    uses: ./.github/workflows/apk.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
+      signed: true
+    secrets:
+      SIGNING_STORE_B64: ${{ secrets.SIGNING_STORE_B64 }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+  publish:
+    needs: apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apk }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          NOTES: |
+            휴대폰에서 DraftLab.apk를 받아 설치하세요. 사용법은 README에 있어요.
+
+            This material is unofficial and is not endorsed by Supercell.
+        run: gh release create "$TAG" DraftLab.apk --repo "$GITHUB_REPOSITORY" --title "DraftLab $TAG" --notes "$NOTES"

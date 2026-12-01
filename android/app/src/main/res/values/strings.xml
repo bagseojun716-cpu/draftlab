@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DraftLab</string>
+    <string name="channel">게임 화면 읽기</string>
+    <string name="running">게임 화면을 읽고 있어요</string>
+    <string name="running_text">경쟁전 밴/픽 화면이 뜨면 추천 창이 나타나요</string>
+    <string name="stop">끄기</string>
+    <string name="denied">화면 캡처를 허용해야 픽 화면을 읽을 수 있어요</string>
+    <string name="failed">화면을 읽지 못했어요. 다시 시작해 주세요</string>
+</resources>

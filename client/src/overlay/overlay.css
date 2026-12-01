@@ -1,0 +1,230 @@
+@import '../styles.css';
+
+/* A narrow sheet over the game: one column, big numbers, nothing to read twice. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.ov {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.ov.turn {
+  border-color: var(--hl);
+}
+.ov button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.ov-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 34px;
+  padding-left: 10px;
+  background: var(--ink);
+  color: var(--sheet);
+}
+.ov.turn .ov-head {
+  background: var(--hl);
+  color: var(--hl-ink);
+}
+.ov-title {
+  flex: 1;
+  font: 400 18px/1 var(--display);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ov-x {
+  width: 32px;
+  height: 34px;
+  font-size: 20px;
+  line-height: 1;
+}
+.ov-note {
+  padding: 6px 10px;
+  color: var(--ink-2);
+}
+.ov-list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.ov-list button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 45px;
+  padding: 0 9px 0 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.ov-name {
+  font: 400 17px/1.05 var(--display);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-score {
+  font: 400 24px/1 var(--display);
+}
+.ov-list li:first-child .ov-score {
+  background: linear-gradient(to top, var(--hl) 0 9px, transparent 9px);
+}
+.ov-foot {
+  display: flex;
+  flex: none;
+  height: 38px;
+  border-top: 2px solid var(--ink);
+}
+.ov-foot button {
+  flex: 1;
+  font: 400 15px/1 var(--display);
+  color: var(--ink-2);
+}
+.ov-foot button.on {
+  color: var(--ink);
+  background: linear-gradient(to top, transparent 8px, var(--hl) 8px 16px, transparent 16px);
+}
+.ov-foot .ask,
+.ov-empty.ask {
+  background: var(--hl);
+  color: var(--hl-ink);
+}
+.ov-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px;
+}
+.ov-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+.ov-big {
+  flex: 1;
+  min-width: 0;
+  font: 400 21px/1.05 var(--display);
+}
+.ov-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 12px;
+  padding: 4px 0 8px;
+}
+.ov-part {
+  display: grid;
+  gap: 2px;
+}
+.ov-why {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ov-item {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.ov-item span,
+.ov-item i {
+  color: var(--ink-2);
+  font-style: normal;
+  font-size: 12px;
+}
+.ov-item b {
+  font: 400 18px/1.1 var(--display);
+  overflow-wrap: anywhere;
+}
+.ov-item i {
+  grid-column: 2;
+}
+.ov-slots {
+  display: grid;
+  grid-template-columns: 56px repeat(3, 1fr);
+  align-items: center;
+  padding: 4px 0;
+}
+.ov-empty {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px dashed var(--line);
+  border-radius: 50%;
+  font: 400 20px/1 var(--display);
+}
+.ov-slots .seat .avatar,
+.ov-slots .seat .ov-empty {
+  outline: 3px solid var(--hl);
+}
+.ov-cho {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  padding-bottom: 8px;
+}
+.ov-cho button {
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 15px;
+}
+.ov-cho button.on {
+  background: var(--ink);
+  color: var(--sheet);
+}
+.ov-cho .wide {
+  grid-column: 1 / -1;
+}
+.ov-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px 2px;
+}
+.ov-grid button {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  font-size: 11px;
+}
+.ov-grid button span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot-button {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 3px solid var(--hl);
+  border-radius: 50%;
+  background: var(--sheet);
+  font: 400 24px/1 var(--display);
+}

@@ -1,0 +1,93 @@
+package app.draftlab
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Serves the bundled pages under a private https address, so they run like an ordinary secure site. */
+object Web {
+    private const val HOST = "appassets.androidplatform.net"
+    const val HOME = "https://$HOST/index.html"
+    const val OVERLAY = "https://$HOST/overlay.html"
+
+    /** The only other sites a page may read through the app, and only their public pages. */
+    private val SITES = setOf("brawl-up.com", "brawlstats.org")
+    private const val AGENT = "Mozilla/5.0 (compatible; personal-meta-reader/1.0)"
+    private const val MAX_PAGE = 4 * 1024 * 1024
+
+    private val TYPES = mapOf(
+        "html" to "text/html", "js" to "text/javascript", "css" to "text/css", "json" to "application/json",
+        "webmanifest" to "application/manifest+json", "svg" to "image/svg+xml", "png" to "image/png", "woff2" to "font/woff2",
+    )
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun setUp(view: WebView, frame: () -> ByteArray?, onLink: (Uri) -> Unit) {
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            textZoom = 100
+        }
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                if (r.url.host != HOST) return null
+                return when (val path = r.url.path.orEmpty()) {
+                    "/__frame" -> frame()?.let { ok("image/jpeg", ByteArrayInputStream(it)) } ?: error(404)
+                    "/__site" -> site(r.url.getQueryParameter("url").orEmpty())
+                    else -> asset(view.context, path.trimStart('/').ifEmpty { "index.html" })
+                }
+            }
+
+            // Only the app's own pages are ever shown here; everything else opens in the browser.
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                if (r.url.host == HOST) return false
+                if (r.url.scheme == "https") onLink(r.url)
+                return true
+            }
+        }
+    }
+
+    private fun ok(type: String, body: InputStream) =
+        WebResourceResponse(type, if (type.startsWith("text/") || type.endsWith("json")) "utf-8" else null, body)
+
+    private fun error(code: Int) =
+        WebResourceResponse("text/plain", "utf-8", code, "Error", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    private fun asset(context: Context, path: String): WebResourceResponse {
+        if (".." in path) return error(404)
+        return try {
+            ok(TYPES[path.substringAfterLast('.')] ?: "application/octet-stream", context.assets.open("www/$path"))
+        } catch (e: java.io.IOException) {
+            error(404)
+        }
+    }
+
+    private fun site(address: String): WebResourceResponse = try {
+        val url = URL(address)
+        require(url.protocol == "https" && url.host in SITES && url.port == -1)
+        val c = url.openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false
+        c.connectTimeout = 8000
+        c.readTimeout = 12000
+        c.setRequestProperty("User-Agent", AGENT)
+        try {
+            if (c.responseCode != 200) error(if (c.responseCode in 400..599) c.responseCode else 502)
+            else ok("text/html", ByteArrayInputStream(c.inputStream.use { it.readNBytes(MAX_PAGE) }))
+        } finally {
+            c.disconnect()
+        }
+    } catch (e: Exception) {
+        error(502)
+    }
+}

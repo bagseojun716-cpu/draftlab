@@ -1,0 +1,145 @@
+package app.draftlab
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.view.WindowInsets
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.widget.Toast
+import org.json.JSONObject
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        web = WebView(this)
+        web.setBackgroundColor(getColor(R.color.board))
+        Web.setUp(web, { null }, ::open)
+        web.addJavascriptInterface(Bridge(), "DraftNative")
+        setContentView(web)
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Keep clear of the status bar, the camera cut-out and the gesture bar.
+            web.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
+                val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+                insets
+            }
+        }
+        web.loadUrl(Web.HOME)
+        OverlayService.onChange = { runOnUiThread(::tellPage) }
+    }
+
+    override fun onDestroy() {
+        OverlayService.onChange = null
+        web.destroy()
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        tellPage()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION")
+        if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    private fun tellPage() = web.evaluateJavascript("window.__onNativeStatus && window.__onNativeStatus()", null)
+
+    private fun open(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (e: Exception) {
+            Toast.makeText(this, uri.toString(), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTIFY)
+        else askCapture()
+    }
+
+    private fun askCapture() {
+        val m = getSystemService(MediaProjectionManager::class.java)
+        // The whole screen: the game is started afterwards, so a single app cannot be chosen yet.
+        val intent = if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else m.createScreenCaptureIntent()
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, ASK_CAPTURE)
+    }
+
+    /** The notification is only a convenience, so the answer does not matter. */
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == ASK_NOTIFY) askCapture()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(code, result, data)
+        if (code != ASK_CAPTURE) return
+        if (result != RESULT_OK || data == null) {
+            Toast.makeText(this, R.string.denied, Toast.LENGTH_LONG).show()
+            return
+        }
+        startForegroundService(Intent(this, OverlayService::class.java).putExtra(OverlayService.RESULT, result).putExtra(OverlayService.DATA, data))
+    }
+
+    /** What the page may ask of the app. Called on a background thread. */
+    inner class Bridge {
+        @JavascriptInterface
+        fun status(): String = JSONObject()
+            .put("version", BuildConfig.VERSION_NAME)
+            .put("overlayAllowed", Settings.canDrawOverlays(this@MainActivity))
+            .put("running", OverlayService.running)
+            .toString()
+
+        @JavascriptInterface
+        fun openOverlaySettings() = runOnUiThread {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+
+        @JavascriptInterface
+        fun openAppInfo() = runOnUiThread {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+
+        @JavascriptInterface
+        fun start() = runOnUiThread {
+            if (Settings.canDrawOverlays(this@MainActivity)) askNotifications() else tellPage()
+        }
+
+        @JavascriptInterface
+        fun stop() = runOnUiThread { stopService(Intent(this@MainActivity, OverlayService::class.java)) }
+
+        @JavascriptInterface
+        fun openUrl(url: String) = runOnUiThread {
+            val uri = Uri.parse(url)
+            if (uri.scheme == "https") open(uri)
+        }
+
+        @JavascriptInterface
+        fun setSize(w: Int, h: Int) = Unit
+
+        @JavascriptInterface
+        fun frameDone() = Unit
+    }
+
+    private companion object {
+        const val ASK_CAPTURE = 1
+        const val ASK_NOTIFY = 2
+    }
+}

@@ -1,0 +1,61 @@
+# Builds the Android app. Called by the checks (debug key) and by a release (real key).
+name: 안드로이드 빌드
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+      signed: { type: boolean, default: false }
+    secrets:
+      SIGNING_STORE_B64: { required: false }
+      SIGNING_PASSWORD: { required: false }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - name: 화면 만들기
+        env:
+          VITE_DATA_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/meta.json
+          VITE_REPO: ${{ github.repository }}
+        run: |
+          npm run build:web
+          mkdir -p android/app/src/main/assets
+          cp -r client/dist-web android/app/src/main/assets/www
+      - name: Gradle 받기
+        run: |
+          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/gradle.zip" | sha256sum -c -
+          unzip -q /tmp/gradle.zip -d /tmp
+      - name: APK 만들기
+        env:
+          VERSION: ${{ inputs.version }}
+          SIGNED: ${{ inputs.signed }}
+          STORE: ${{ secrets.SIGNING_STORE_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ "$SIGNED" = true ]; then
+            if [ -z "$STORE" ] || [ -z "$SIGNING_PASSWORD" ]; then
+              echo "::error::서명 키가 없습니다. scripts/setup-signing.ps1을 먼저 실행하세요."
+              exit 1
+            fi
+            echo "$STORE" | base64 -d > "$RUNNER_TEMP/draftlab.p12"
+            export SIGNING_STORE="$RUNNER_TEMP/draftlab.p12"
+          fi
+          cd android
+          /tmp/gradle-8.11.1/bin/gradle --no-daemon testReleaseUnitTest assembleRelease -PappVersion="$VERSION"
+          rm -f "$RUNNER_TEMP/draftlab.p12"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/DraftLab.apk"
+          ls -l "$RUNNER_TEMP/DraftLab.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: ${{ runner.temp }}/DraftLab.apk
+          retention-days: 7

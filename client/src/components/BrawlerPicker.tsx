@@ -1,0 +1,100 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { Role } from '../../../shared/types.ts';
+import { matchesQuery, ROLE_LABEL, useApp } from '../lib/store.tsx';
+import { Avatar } from './Avatar.tsx';
+
+const ROLES: Role[] = ['tank', 'assassin', 'damage', 'marksman', 'thrower', 'support', 'controller'];
+
+/** Sheet for putting a brawler on the board by hand. */
+export function BrawlerPicker({
+  title,
+  taken,
+  highlight,
+  actions,
+  onPick,
+  onClose,
+}: {
+  title: string;
+  taken: Map<string, 'ban' | 'ally' | 'enemy'>;
+  highlight?: Set<string>;
+  actions?: { label: string; run: () => void }[];
+  onPick: (key: string) => void;
+  onClose: () => void;
+}) {
+  const { roster, mains } = useApp();
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState<Role | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const list = useMemo(() => {
+    const first = (k: string) => Number(highlight?.has(k) ?? false) * 2 + Number(mains.includes(k));
+    return roster
+      .filter((b) => (!role || b.role === role) && matchesQuery(b, q))
+      .sort((a, b) => first(b.key) - first(a.key) || a.ko.localeCompare(b.ko, 'ko'));
+  }, [roster, q, role, mains, highlight]);
+
+  const pick = (k: string) => {
+    onPick(k);
+    setQ('');
+  };
+
+  return (
+    <div className="sheet-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="sheet" role="dialog" aria-label={title}>
+        <header className="sheet-head">
+          <div className="sheet-title">
+            <span>{title}</span>
+            <button className="x push" aria-label="닫기" onClick={onClose}>
+              ×
+            </button>
+          </div>
+          <input
+            className="search"
+            placeholder="이름이나 초성으로 찾기"
+            value={q}
+            autoFocus={!matchMedia('(pointer: coarse)').matches}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              const first = list.find((b) => !taken.has(b.key));
+              if (e.key === 'Enter' && first) pick(first.key);
+            }}
+          />
+          <div className="chips">
+            {ROLES.map((r) => (
+              <button key={r} className={`chip${role === r ? ' active' : ''}`} onClick={() => setRole(role === r ? null : r)}>
+                {ROLE_LABEL[r]}
+              </button>
+            ))}
+          </div>
+          {actions && actions.length > 0 && (
+            <div className="row">
+              {actions.map((a) => (
+                <button key={a.label} className="btn small-btn" onClick={a.run}>
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+        <div className="grid">
+          {list.map((b) => {
+            const t = taken.get(b.key);
+            return (
+              <button key={b.key} className={`cell${t ? ` taken ${t}` : ''}${highlight?.has(b.key) ? ' hl' : ''}`} onClick={() => pick(b.key)}>
+                <Avatar k={b.key} size={52} dim={!!t} />
+                <span className="cell-name">{b.ko}</span>
+                {mains.includes(b.key) && <span className="star">★</span>}
+              </button>
+            );
+          })}
+          {list.length === 0 && <p className="muted">찾는 브롤러가 없어요.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}

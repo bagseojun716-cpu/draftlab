@@ -1,0 +1,74 @@
+# Publishes the web page. Every few hours it also collects new ranked matches first.
+name: 웹과 자료
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # Matches collected by earlier runs (brawlers, map and result only; players are never kept).
+      - uses: actions/cache/restore@v6
+        with:
+          path: ci-data
+          key: matches-${{ github.run_id }}
+          restore-keys: matches-
+      - name: 새 경기 모으기
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          BRAWLSTARS_API_TOKEN: ${{ secrets.BRAWLSTARS_API_TOKEN }}
+          BRAWLSTARS_API_URL: ${{ vars.BRAWLSTARS_API_URL || 'https://bsproxy.royaleapi.dev/v1' }}
+          CRAWL_PLAYERS_PER_RUN: 400
+          DB_PATH: ${{ github.workspace }}/ci-data/matches.db
+        run: |
+          if [ -z "$BRAWLSTARS_API_TOKEN" ]; then
+            echo "::notice::API 키가 없어 새 경기를 모으지 않았습니다."
+            exit 0
+          fi
+          mkdir -p ci-data
+          npm run collect -w server -- 20
+      - uses: actions/cache/save@v6
+        if: github.event_name != 'push' && hashFiles('ci-data/matches.db') != ''
+        with:
+          path: ci-data
+          key: matches-${{ github.run_id }}
+      - name: 자료 만들기
+        if: hashFiles('ci-data/matches.db') != ''
+        env:
+          DB_PATH: ${{ github.workspace }}/ci-data/matches.db
+        run: |
+          cd server
+          npx tsx src/export.ts ../ci-meta.json ../client/public/data/meta.json
+          mv ../ci-meta.json ../client/public/data/meta.json
+      - env:
+          VITE_REPO: ${{ github.repository }}
+        run: npm run build:web
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: client/dist-web }
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v5

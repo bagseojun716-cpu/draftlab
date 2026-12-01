@@ -1,0 +1,26 @@
+{
+  "name": "draftlab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Brawl Stars ranked draft (pick/ban) assistant",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
+    "test": "npm run test -w server",
+    "check": "npm run check -w server",
+    "mirror": "scripts\\mirror.cmd",
+    "mirror:wifi": "scripts\\mirror-wifi.cmd",
+    "pair:wifi": "scripts\\pair-wifi.cmd",
+    "build:web": "npm run build:web -w client",
+    "export": "npm run export -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
