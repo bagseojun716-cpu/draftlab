@@ -24,7 +24,11 @@ if (basePath && fs.existsSync(basePath)) {
 }
 
 const all = loadMatches(since, ['ranked'], minLevel);
-const fresh = base ? all.filter((m) => m.ts > (base.newest ?? base.made)) : all;
+const newer = base ? all.filter((m) => m.ts > (base.newest ?? base.made)) : all;
+// The two overlap, so they are never simply added up: either the base plus what is newer, or the
+// collected matches alone once they are the larger set.
+const addBase = !!base && base.matches + newer.length > all.length;
+const fresh = addBase ? newer : all;
 const roster = getRoster();
 const known = new Map((base ? unpackRoster(base) : []).map((b) => [b.key, b]));
 // Korean names and classes are maintained in the base; the API only knows names and ids.
@@ -33,7 +37,7 @@ const merged = roster.map((b) => {
   return k ? { ...b, ko: k.ko, role: b.role === 'unknown' ? k.role : k.role !== 'unknown' ? k.role : b.role } : b;
 });
 const stats = buildStats(fresh);
-if (base) mergeStats(stats, unpackStats(base));
+if (base && addBase) mergeStats(stats, unpackStats(base));
 const calibration = calibrate(all, merged);
 const maps = new Map([...(base?.maps ?? []), ...getMaps().map((m) => [m.name, m.mode] as [string, string])].filter(([name]) => stats.mapMatches.has(name)));
 const bundle = pack({

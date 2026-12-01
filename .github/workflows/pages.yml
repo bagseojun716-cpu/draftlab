@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 */4 * * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,7 +41,8 @@ jobs:
             exit 0
           fi
           mkdir -p ci-data
-          npm run collect -w server -- 20
+          # The proxy is a free service shared by fans: a few minutes are plenty.
+          npm run collect -w server -- 5
       - uses: actions/cache/save@v6
         if: github.event_name != 'push' && hashFiles('ci-data/matches.db') != ''
         with:
