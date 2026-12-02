@@ -43,8 +43,19 @@ jobs:
           mkdir -p ci-data
           # The proxy is a free service shared by fans: a few minutes are plenty.
           npm run collect -w server -- 5
+      # Picks and bans at top-tier tournaments, from LiquipediaDB (a key requested from Liquipedia; CC-BY-SA 3.0).
+      - name: 대회 밴픽 모으기
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          LIQUIPEDIA_API_KEY: ${{ secrets.LIQUIPEDIA_API_KEY }}
+          LIQUIPEDIA_CONTACT: ${{ vars.LIQUIPEDIA_CONTACT }}
+          DB_PATH: ${{ github.workspace }}/ci-data/matches.db
+        run: |
+          mkdir -p ci-data
+          npm run pro -w server
       - uses: actions/cache/save@v6
-        if: github.event_name != 'push' && hashFiles('ci-data/matches.db') != ''
+        if: github.event_name != 'push' && (hashFiles('ci-data/matches.db') != '' || hashFiles('ci-data/pro.json') != '')
         with:
           path: ci-data
           key: matches-${{ github.run_id }}

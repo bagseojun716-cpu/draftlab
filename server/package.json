@@ -10,7 +10,8 @@
     "test": "tsx --test test/*.test.ts",
     "check": "tsx src/check.ts",
     "export": "tsx src/export.ts ../client/public/data/meta.json",
-    "collect": "tsx src/collect.ts"
+    "collect": "tsx src/collect.ts",
+    "pro": "tsx src/pro.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -1,3 +1,4 @@
+import { t } from '../i18n.ts';
 /**
  * Map features measured from the 24 ranked map images (2026-11-30): every one of the 21×33 tiles
  * was classified as floor, bush, wall or water. Figures are percentages of tiles.
@@ -62,19 +63,27 @@ export const isWatery = (f: MapFeature) => f.water >= 4;
 
 const level = (v: number, lo: number, hi: number) => (v < lo ? 0 : v < hi ? 1 : 2);
 
-/** Plain-Korean summary of the measured features. */
+/** Plain summary of the measured features, in the chosen language. */
 export function describeMap(f: MapFeature): string[] {
   const out: string[] = [];
-  out.push(`부시 ${['적음', '보통', '많음'][level(f.bush, 10.5, 15)]} (${f.bush}%)`);
-  out.push(isOpen(f) ? `시야가 트인 맵 (평균 시야 ${f.sight}칸)` : isClosed(f) ? `벽이 많아 시야가 짧은 맵 (평균 ${f.sight}칸)` : `시야 보통 (평균 ${f.sight}칸)`);
-  if (f.water >= 2) out.push(`물 ${f.water}%${isWatery(f) ? ' — 물을 건너는 브롤러·관통 사격에 유리' : ''}`);
+  const amount = [t('적음', 'few'), t('보통', 'average'), t('많음', 'many')][level(f.bush, 10.5, 15)];
+  out.push(t(`부시 ${amount} (${f.bush}%)`, `Bushes: ${amount} (${f.bush}%)`));
+  out.push(
+    isOpen(f)
+      ? t(`시야가 트인 맵 (평균 시야 ${f.sight}칸)`, `Open map (you see ${f.sight} tiles ahead on average)`)
+      : isClosed(f)
+        ? t(`벽이 많아 시야가 짧은 맵 (평균 ${f.sight}칸)`, `Many walls, short sight lines (${f.sight} tiles on average)`)
+        : t(`시야 보통 (평균 ${f.sight}칸)`, `Average sight lines (${f.sight} tiles)`),
+  );
+  if (f.water >= 2) out.push(t(`물 ${f.water}%${isWatery(f) ? ' — 물을 건너는 브롤러·관통 사격에 유리' : ''}`, `Water ${f.water}%${isWatery(f) ? ': good for brawlers that cross water and shots that pierce' : ''}`));
   const side = (f.bushLanes[0] + f.bushLanes[2]) / 2;
-  if (side - f.bushLanes[1] >= 12) out.push(`양쪽 라인 부시 ${Math.round(side)}%, 중앙은 ${f.bushLanes[1]}%로 트임 — 사이드에서 매복 주의`);
-  else if (f.bushLanes[1] - side >= 12) out.push(`중앙 부시 ${f.bushLanes[1]}% — 중앙 시야 확보가 중요`);
+  if (side - f.bushLanes[1] >= 12)
+    out.push(t(`양쪽 라인 부시 ${Math.round(side)}%, 중앙은 ${f.bushLanes[1]}%로 트임 — 사이드에서 매복 주의`, `Side lanes ${Math.round(side)}% bushes, the middle only ${f.bushLanes[1]}%: watch for ambushes on the sides`));
+  else if (f.bushLanes[1] - side >= 12) out.push(t(`중앙 부시 ${f.bushLanes[1]}% — 중앙 시야 확보가 중요`, `Middle ${f.bushLanes[1]}% bushes: seeing into the middle matters`));
   const sideW = (f.wallLanes[0] + f.wallLanes[2]) / 2;
-  if (f.wallLanes[1] - sideW >= 10) out.push('중앙에 벽이 몰려 있음 — 투척·벽 활용 가능');
-  else if (sideW - f.wallLanes[1] >= 10) out.push('양쪽에 벽, 중앙은 열림 — 중앙은 사거리 싸움');
-  if (f.centre >= 60) out.push('한가운데가 벽·부시로 막혀 있어 근접 교전이 잦음');
-  else if (f.centre <= 15) out.push('한가운데가 비어 있어 먼저 노출되는 쪽이 불리');
+  if (f.wallLanes[1] - sideW >= 10) out.push(t('중앙에 벽이 몰려 있음 — 투척·벽 활용 가능', 'Walls gather in the middle: good for throwers and wall play'));
+  else if (sideW - f.wallLanes[1] >= 10) out.push(t('양쪽에 벽, 중앙은 열림 — 중앙은 사거리 싸움', 'Walls on the sides, open middle: the middle is a range fight'));
+  if (f.centre >= 60) out.push(t('한가운데가 벽·부시로 막혀 있어 근접 교전이 잦음', 'The centre is closed by walls and bushes: many close fights'));
+  else if (f.centre <= 15) out.push(t('한가운데가 비어 있어 먼저 노출되는 쪽이 불리', 'The centre is empty: whoever shows first is at a loss'));
   return out;
 }

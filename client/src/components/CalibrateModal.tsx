@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type Box,
@@ -80,10 +81,10 @@ export function CalibrateModal({
 
   const done = SLOTS.filter((s) => boxes[s.id]).length;
   const groups: [string, string[]][] = [
-    ['우리 팀 픽 (카드 위→아래)', ['ally-0', 'ally-1', 'ally-2']],
-    ['우리 팀 밴 (카드 오른쪽 작은 아이콘)', ['bans-0', 'bans-1', 'bans-2']],
-    ['상대 팀 픽 (왼→오)', ['enemy-0', 'enemy-1', 'enemy-2']],
-    ['상대 팀 밴 (픽 칸 아래)', ['bans-3', 'bans-4', 'bans-5']],
+    [t('우리 팀 픽 (카드 위→아래)', 'Our picks (cards, top to bottom)'), ['ally-0', 'ally-1', 'ally-2']],
+    [t('우리 팀 밴 (카드 오른쪽 작은 아이콘)', 'Our bans (small icons right of the cards)'), ['bans-0', 'bans-1', 'bans-2']],
+    [t('상대 팀 픽 (왼→오)', 'Enemy picks (left to right)'), ['enemy-0', 'enemy-1', 'enemy-2']],
+    [t('상대 팀 밴 (픽 칸 아래)', 'Enemy bans (under the pick slots)'), ['bans-3', 'bans-4', 'bans-5']],
   ];
   const lockRects = SLOTS.flatMap((s) => {
     const b = boxes[s.id];
@@ -130,7 +131,7 @@ export function CalibrateModal({
                   key={'lock-' + l.id}
                   className="calib-box lock"
                   style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, width: `${l.w * 100}%`, height: `${l.h * 100}%` }}
-                  title="확정 ✓ 확인 영역"
+                  title={t('확정 ✓ 확인 영역', 'Where the lock ✓ is checked')}
                 />
               ))}
               {drag && (
@@ -149,10 +150,12 @@ export function CalibrateModal({
         </div>
 
         <aside className="calib-side">
-          <h3>인식 영역 설정</h3>
+          <h3>{t('인식 영역 설정', 'Reading areas')}</h3>
           <p className="muted small">
-            휴대폰 20:9 화면 기준 배치가 기본으로 잡혀 있어요. 칸이 어긋나 있으면 목록에서 칸을 고르고 화면에서 그 칸의{' '}
-            <b>브롤러 얼굴 부분만</b> 다시 드래그하세요. 점선 초록 칸은 확정 ✓를 확인하는 곳이라 픽 칸을 옮기면 같이 따라갑니다.
+            {t(
+              '휴대폰 20:9 화면 기준 배치가 기본으로 잡혀 있어요. 칸이 어긋나 있으면 목록에서 칸을 고르고 화면에서 그 칸의 브롤러 얼굴 부분만 다시 드래그하세요. 점선 초록 칸은 확정 ✓를 확인하는 곳이라 픽 칸을 옮기면 같이 따라갑니다.',
+              'The layout for a 20:9 phone screen is set by default. If a slot is off, choose it in the list and drag over only the brawler’s face on the screen. The dashed green box is where the lock ✓ is checked; it follows the pick slot.',
+            )}
           </p>
           {groups.map(([title, ids]) => (
             <div key={title} className="calib-group">
@@ -171,7 +174,7 @@ export function CalibrateModal({
                     {boxes[s.id] && (
                       <button
                         className="x"
-                        title="지우기"
+                        title={t('지우기', 'Delete')}
                         onClick={(e) => {
                           e.stopPropagation();
                           const n = { ...boxes };
@@ -189,25 +192,25 @@ export function CalibrateModal({
           ))}
 
           <button className="btn ghost small-btn" onClick={() => setBoxes(interpolateGroups(boxes))}>
-            첫 칸·마지막 칸 사이 자동 채우기
+            {t('첫 칸·마지막 칸 사이 자동 채우기', 'Fill in between the first and last slot')}
           </button>
 
           <label className="calib-threshold small">
-            인식 기준 {(minScore * 100).toFixed(0)}점
+            {t(`인식 기준 ${(minScore * 100).toFixed(0)}점`, `Threshold ${(minScore * 100).toFixed(0)}`)}
             <input type="range" min={0.3} max={0.9} step={0.01} value={minScore} onChange={(e) => setMinScore(Number(e.target.value))} />
-            <span className="muted">점수가 이보다 낮으면 ‘모름’으로 두고 반영하지 않습니다.</span>
+            <span className="muted">{t('점수가 이보다 낮으면 ‘모름’으로 두고 반영하지 않습니다.', 'Below this a slot stays “unknown” and is not used.')}</span>
           </label>
 
           <div className="row calib-actions">
-            <span className="muted small">{done}/12칸</span>
-            <button className="btn ghost push" onClick={onReset} title="저장한 조정을 지우고 기본 배치로 돌아갑니다">
-              기본 배치로
+            <span className="muted small">{t(`${done}/12칸`, `${done}/12 slots`)}</span>
+            <button className="btn ghost push" onClick={onReset} title={t('저장한 조정을 지우고 기본 배치로 돌아갑니다', 'Forget the saved changes and go back to the default layout')}>
+              {t('기본 배치로', 'Default layout')}
             </button>
             <button className="btn" onClick={onClose}>
-              취소
+              {t('취소', 'Cancel')}
             </button>
             <button className="btn primary" disabled={done === 0} onClick={() => onSave(calib)}>
-              저장
+              {t('저장', 'Save')}
             </button>
           </div>
         </aside>

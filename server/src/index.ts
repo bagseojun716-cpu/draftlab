@@ -1,3 +1,4 @@
+import { setLang, t } from '../../shared/i18n.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
@@ -6,12 +7,15 @@ import { z } from 'zod';
 import { analyzeDraft } from '../../shared/engine/draft.ts';
 import { provideFacts } from '../../shared/engine/facts.ts';
 import { cleanTag, type Inventory, parsePlayer } from '../../shared/engine/inventory.ts';
+import { matesFromBattles } from '../../shared/engine/party.ts';
 import { loadout } from '../../shared/engine/loadout.ts';
 import { META_MIX, WEIGHTS } from '../../shared/engine/scoring.ts';
 import { MODES } from '../../shared/meta/seed.ts';
-import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, SOMEONE_VIDEOS } from '../../shared/meta/someone.ts';
+import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, someoneVideos } from '../../shared/meta/someone.ts';
 import type { DraftState, Role, Status } from '../../shared/types.ts';
+import { type ProStats, proStats } from '../../shared/meta/pro.ts';
 import { bsApi, BsApiError } from './collector/bsApi.ts';
+import { readPro } from './collector/proStore.ts';
 import { collectorStatus, runCollector, startScheduler } from './collector/crawler.ts';
 import { config, ROOT } from './config.ts';
 import {
@@ -38,9 +42,31 @@ import { phoneFrame, phoneStatus, startPhone, stopPhone } from './phone/phone.ts
 import { keepVideo, openVideo, Unsupported } from './phone/video.ts';
 import { analyzeScreenshot, visionAvailable } from './vision/analyze.ts';
 
-provideFacts({ site: (s) => siteFacts(s === 'brawlup-modes' ? 'brawlup-page' : s), abilities: getAbilities, buffies: (k) => getBuffies().has(k) });
+// Tournament totals are read again at most every ten minutes, so a new collection shows without a restart.
+let proCache: { at: number; v: ProStats | null } = { at: 0, v: null };
+const proNow = () => {
+  if (Date.now() - proCache.at > 600_000) {
+    const games = readPro().games;
+    proCache = { at: Date.now(), v: games.length ? proStats(games, new Date(Date.now() - 182 * 86400_000).toISOString().slice(0, 10)) : null };
+  }
+  return proCache.v;
+};
+provideFacts({ site: (s) => siteFacts(s === 'brawlup-modes' ? 'brawlup-page' : s), abilities: getAbilities, buffies: (k) => getBuffies().has(k), pro: proNow });
+const proSource = (p: ProStats | null) => ({
+  source: 'pro',
+  label: t('Liquipedia 프로 대회 밴픽 (CC BY-SA 3.0)', 'Liquipedia pro tournament picks and bans (CC BY-SA 3.0)'),
+  url: 'https://liquipedia.net/brawlstars/',
+  t: p?.made ?? null,
+  n: p ? Object.keys(p.pick).length : 0,
+  games: p?.games ?? 0,
+});
 
 const app = express();
+// Each answer is written in the language the page asks for.
+app.use((req, _res, next) => {
+  setLang(req.get('x-lang') === 'en' ? 'en' : 'ko');
+  next();
+});
 app.disable('x-powered-by');
 
 // This server is for this PC's own pages only. Other sites open in the browser must not be able
@@ -51,7 +77,7 @@ app.use((req, res, next) => {
   const site = req.headers['sec-fetch-site'];
   const okOrigin = !origin || LOCAL.test(origin.replace(/^https?:\/\//, ''));
   if (!LOCAL.test(req.headers.host ?? '') || !okOrigin || site === 'cross-site') {
-    res.status(403).json({ error: '이 PC의 DraftLab 화면에서만 사용할 수 있습니다.' });
+    res.status(403).json({ error: t('이 PC의 DraftLab 화면에서만 사용할 수 있습니다.', 'Only the DraftLab page on this PC may use this.') });
     return;
   }
   next();
@@ -77,6 +103,7 @@ const DraftBody = z.object({
   }),
   mains: z.array(z.string()).default([]),
   inventory: z.any().optional(),
+  owner: z.string().max(40).nullish(),
 });
 /** The player's collection comes from the page; only its shape is trusted. */
 const asInventory = (x: unknown): Inventory | null => {
@@ -126,10 +153,10 @@ app.get('/api/brawler/:key', (req, res) => {
 app.post(
   '/api/draft/analyze',
   wrap((req, res) => {
-    const { state, mains, inventory } = DraftBody.parse(req.body);
+    const { state, mains, inventory, owner } = DraftBody.parse(req.body);
     const ctx = resolveCtx(state.mode, state.map);
     const { model } = getModel();
-    res.json(analyzeDraft(model, getRoster(), state as DraftState, ctx, mains, summary(ctx), asInventory(inventory)));
+    res.json(analyzeDraft(model, getRoster(), state as DraftState, ctx, mains, summary(ctx), asInventory(inventory), owner ?? undefined));
   }),
 );
 
@@ -214,10 +241,10 @@ app.post(
   '/api/loadout',
   wrap((req, res) => {
     const b = z
-      .object({ brawlers: z.array(z.string()).min(1).max(3), map: z.string().nullable(), mode: z.string().nullable(), ally: z.array(z.string()).max(3), enemy: z.array(z.string()).max(3), mine: z.string().nullish(), inventory: z.any().optional() })
+      .object({ brawlers: z.array(z.string()).min(1).max(3), map: z.string().nullable(), mode: z.string().nullable(), ally: z.array(z.string()).max(3), enemy: z.array(z.string()).max(3), mine: z.string().nullish(), inventory: z.any().optional(), owned: z.record(z.string(), z.any()).optional() })
       .parse(req.body);
     const ctx = resolveCtx(b.mode, b.map);
-    res.json(b.brawlers.map((k) => loadout(getRoster(), k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, k === b.mine ? asInventory(b.inventory) : null)));
+    res.json(b.brawlers.map((k) => loadout(getRoster(), k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, asInventory(b.owned?.[k]) ?? (k === b.mine ? asInventory(b.inventory) : null))));
   }),
 );
 
@@ -226,21 +253,40 @@ app.get('/api/parts', (_req, res) => {
   res.json(Object.fromEntries(getRoster().map((b) => [b.key, { ...getAbilities(b.key), buffies: getBuffies().has(b.key) }])));
 });
 app.get(
+  '/api/player/:tag/mates',
+  wrap(async (req, res) => {
+    const tag = cleanTag(String(req.params.tag));
+    if (!tag) {
+      res.status(400).json({ error: t('플레이어 태그를 확인해 주세요.', 'Please check the player tag.') });
+      return;
+    }
+    if (!config.bsToken) {
+      res.status(400).json({ error: t('.env에 공식 API 키가 있어야 해요.', 'The official API key has to be in .env.') });
+      return;
+    }
+    try {
+      res.json(matesFromBattles(await bsApi.battlelog(tag), tag));
+    } catch (e) {
+      res.status(502).json({ error: (e as Error).message });
+    }
+  }),
+);
+app.get(
   '/api/player/:tag',
   wrap(async (req, res) => {
     const tag = cleanTag(String(req.params.tag));
     if (!tag) {
-      res.status(400).json({ error: '플레이어 태그를 확인해 주세요.' });
+      res.status(400).json({ error: t('플레이어 태그를 확인해 주세요.', 'Please check the player tag.') });
       return;
     }
     if (!config.bsToken) {
-      res.status(400).json({ error: '.env에 공식 API 키가 있어야 해요.' });
+      res.status(400).json({ error: t('.env에 공식 API 키가 있어야 해요.', 'The official API key has to be in .env.') });
       return;
     }
     try {
       res.json(parsePlayer(await bsApi.player(tag)));
     } catch (e) {
-      res.status(502).json({ error: e instanceof BsApiError && e.status === 404 ? '그 태그의 플레이어가 없어요.' : (e as Error).message });
+      res.status(502).json({ error: e instanceof BsApiError && e.status === 404 ? t('그 태그의 플레이어가 없어요.', 'There is no player with that tag.') : (e as Error).message });
     }
   }),
 );
@@ -250,8 +296,12 @@ app.get('/api/meta/sources', (_req, res) => {
   res.json({
     weights: WEIGHTS,
     mix: META_MIX,
-    someone: { channel: 'https://www.youtube.com/@Someone_BS', checked: SOMEONE_CHECKED, videos: SOMEONE_VIDEOS, tiers: Object.values(SOMEONE_TIERS).flat().length, loadouts: SOMEONE_LOADOUT_COUNT },
-    sites: siteStatus(),
+    someone: { channel: 'https://www.youtube.com/@Someone_BS', checked: SOMEONE_CHECKED, videos: someoneVideos(), tiers: Object.values(SOMEONE_TIERS).flat().length, loadouts: SOMEONE_LOADOUT_COUNT },
+    sites: (() => {
+      const s = siteStatus();
+      const p = proNow();
+      return { ...s, sources: [...s.sources, proSource(p)] };
+    })(),
   });
 });
 app.post(
@@ -314,7 +364,7 @@ app.post(
   '/api/vision/analyze',
   wrap(async (req, res) => {
     if (!visionAvailable()) {
-      res.status(400).json({ error: '화면 인식이 꺼져 있습니다. .env에 ANTHROPIC_API_KEY를 설정하세요.' });
+      res.status(400).json({ error: t('화면 인식이 꺼져 있습니다. .env에 ANTHROPIC_API_KEY를 설정하세요.', 'Screen reading is off. Set ANTHROPIC_API_KEY in .env.') });
       return;
     }
     const { image } = z.object({ image: z.string().max(14_000_000) }).parse(req.body);
@@ -455,19 +505,19 @@ if (fs.existsSync(dist)) {
 // ---------- errors ----------
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof z.ZodError) {
-    res.status(400).json({ error: '요청 형식 오류', issues: err.issues });
+    res.status(400).json({ error: t('요청 형식 오류', 'The request is malformed'), issues: err.issues });
     return;
   }
   if (err instanceof Anthropic.AuthenticationError) {
-    res.status(401).json({ error: 'Claude API 키가 올바르지 않습니다.' });
+    res.status(401).json({ error: t('Claude API 키가 올바르지 않습니다.', 'The Claude API key is not valid.') });
     return;
   }
   if (err instanceof Anthropic.RateLimitError) {
-    res.status(429).json({ error: 'Claude API 요청 한도 초과 — 잠시 후 다시 시도하세요.' });
+    res.status(429).json({ error: t('Claude API 요청 한도 초과 — 잠시 후 다시 시도하세요.', 'Claude API rate limit reached. Try again in a moment.') });
     return;
   }
   if (err instanceof Anthropic.APIError) {
-    res.status(502).json({ error: `Claude API 오류 (${err.status}): ${err.message}` });
+    res.status(502).json({ error: t(`Claude API 오류 (${err.status}): ${err.message}`, `Claude API error (${err.status}): ${err.message}`) });
     return;
   }
   const msg = err instanceof Error ? err.message : String(err);

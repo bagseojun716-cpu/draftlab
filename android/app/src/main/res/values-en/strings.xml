@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel">Reading the game screen</string>
+    <string name="running">Reading the game screen</string>
+    <string name="running_text">Advice appears when the ranked ban/pick screen opens</string>
+    <string name="stop">Stop</string>
+    <string name="denied">Allow screen capture so the pick screen can be read</string>
+    <string name="failed">Could not read the screen. Please start again</string>
+</resources>

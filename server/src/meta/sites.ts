@@ -6,6 +6,7 @@
  * key, brawlmetrics.gg forbids scraping in its terms, Brawlify's API blocks bots.
  * Only names, numbers and "recommended" marks are kept; no text is copied.
  */
+import { t } from '../../../shared/i18n.ts';
 import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, squash } from '../../../shared/meta/siteParse.ts';
 import { db, getRoster, tx } from '../db.ts';
 
@@ -50,7 +51,7 @@ const pause = () => new Promise((r) => setTimeout(r, GAP_MS));
 
 /** Reads whatever is due: tier lists daily, the 111 brawler pages weekly, one request every 1.5 s. */
 export async function refreshSites(force = false, onDone?: () => void): Promise<string> {
-  if (state.running) return '이미 수집 중입니다.';
+  if (state.running) return t('이미 수집 중입니다.', 'Already fetching.');
   state.running = true;
   state.errors = [];
   const now = Date.now();
@@ -64,13 +65,13 @@ export async function refreshSites(force = false, onDone?: () => void): Promise<
     const due = (src: string, every: number) => force || now - (newest(src).t ?? 0) > every;
     if (due('brawlup-tier', TIER_EVERY) || due('brawlup-page', PAGE_EVERY)) {
       try {
-        state.message = 'brawl-up.com 티어표';
+        state.message = t('brawl-up.com 티어표', 'brawl-up.com tier list');
         const p = parseBrawlUpTiers(await page('https://brawl-up.com/tierlist'));
         slugs = p.slugs;
         const rows = Object.entries(p.index).flatMap(([k, v]) => (bySquash.has(k) ? [[bySquash.get(k)!, v] as const] : []));
-        if (rows.length < 60) throw new Error(`brawl-up.com 티어표 형식이 바뀐 것 같습니다 (${rows.length}명)`);
+        if (rows.length < 60) throw new Error(t(`brawl-up.com 티어표 형식이 바뀐 것 같습니다 (${rows.length}명)`, `The brawl-up.com tier list seems to have changed its layout (${rows.length})`));
         tx(() => rows.forEach(([k, v]) => put.run('brawlup-tier', k, JSON.stringify(v), now)));
-        done.push(`brawl-up 티어 ${rows.length}명`);
+        done.push(t(`brawl-up 티어 ${rows.length}명`, `brawl-up tiers ${rows.length}`));
       } catch (e) {
         state.errors.push((e as Error).message);
       }
@@ -78,12 +79,12 @@ export async function refreshSites(force = false, onDone?: () => void): Promise<
     }
     if (due('brawlstats-tier', TIER_EVERY)) {
       try {
-        state.message = 'brawlstats.org 경쟁전 티어';
-        const t = parseBrawlStatsTiers(await page('https://brawlstats.org/tier'), koToKey);
-        const rows = Object.entries(t);
-        if (rows.length < 40) throw new Error(`brawlstats.org 티어표 형식이 바뀐 것 같습니다 (${rows.length}명)`);
+        state.message = t('brawlstats.org 경쟁전 티어', 'brawlstats.org ranked tiers');
+        const tiers = parseBrawlStatsTiers(await page('https://brawlstats.org/tier'), koToKey);
+        const rows = Object.entries(tiers);
+        if (rows.length < 40) throw new Error(t(`brawlstats.org 티어표 형식이 바뀐 것 같습니다 (${rows.length}명)`, `The brawlstats.org tier list seems to have changed its layout (${rows.length})`));
         tx(() => rows.forEach(([k, v]) => put.run('brawlstats-tier', k, JSON.stringify(v), now)));
-        done.push(`brawlstats 티어 ${rows.length}명`);
+        done.push(t(`brawlstats 티어 ${rows.length}명`, `brawlstats tiers ${rows.length}`));
       } catch (e) {
         state.errors.push((e as Error).message);
       }
@@ -95,7 +96,7 @@ export async function refreshSites(force = false, onDone?: () => void): Promise<
       for (const b of roster) {
         const slug = slugs[squash(b.key === 'RUFFS' ? 'COL RUFFS' : b.key)];
         if (!slug) continue;
-        state.message = `brawl-up.com 브롤러 ${n + 1}/${roster.length}`;
+        state.message = t(`brawl-up.com 브롤러 ${n + 1}/${roster.length}`, `brawl-up.com brawler ${n + 1}/${roster.length}`);
         try {
           const p = parseBrawlUpPage(await page(`https://brawl-up.com/brawlers/${slug}`));
           if (p.starPowers.length || p.gadgets.length) {
@@ -109,7 +110,7 @@ export async function refreshSites(force = false, onDone?: () => void): Promise<
         }
         await pause();
       }
-      done.push(`brawl-up 세팅 ${n}명`);
+      done.push(t(`brawl-up 세팅 ${n}명`, `brawl-up builds ${n}`));
     }
   } finally {
     state.running = false;
@@ -117,7 +118,7 @@ export async function refreshSites(force = false, onDone?: () => void): Promise<
     cache = null;
   }
   if (done.length) onDone?.();
-  return done.join(', ') || (state.errors.length ? `실패: ${state.errors[0]}` : '새로 받을 것이 없습니다.');
+  return done.join(', ') || (state.errors.length ? t(`실패: ${state.errors[0]}`, `Failed: ${state.errors[0]}`) : t('새로 받을 것이 없습니다.', 'Nothing new to fetch.'));
 }
 
 export function startSites(onDone: () => void) {
@@ -137,9 +138,9 @@ export function siteStatus() {
     message: state.message,
     errors: state.errors.slice(0, 3),
     sources: [
-      one('brawlup-tier', 'brawl-up.com 메타 지수', 'https://brawl-up.com/tierlist'),
-      one('brawlup-page', 'brawl-up.com 추천 세팅', 'https://brawl-up.com/tierlist'),
-      one('brawlstats-tier', 'brawlstats.org 경쟁전 티어', 'https://brawlstats.org/tier'),
+      one('brawlup-tier', t('brawl-up.com 메타 지수', 'brawl-up.com meta index'), 'https://brawl-up.com/tierlist'),
+      one('brawlup-page', t('brawl-up.com 추천 세팅', 'brawl-up.com builds'), 'https://brawl-up.com/tierlist'),
+      one('brawlstats-tier', t('brawlstats.org 경쟁전 티어', 'brawlstats.org ranked tiers'), 'https://brawlstats.org/tier'),
     ],
   };
 }

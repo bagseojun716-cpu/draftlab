@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n.ts';
 import { useEffect, useState } from 'react';
 import type { BrawlerDetail, DataSummary, MatchupRow, TierRow } from '../../../shared/types.ts';
 import { Avatar } from '../components/Avatar.tsx';
@@ -7,7 +8,7 @@ import { pct, ROLE_LABEL, useApp } from '../lib/store.tsx';
 const TIERS: TierRow['tier'][] = ['S', 'A', 'B', 'C', 'D'];
 
 export function MetaPage() {
-  const { modes, maps, name, byKey } = useApp();
+  const { modes, maps, name, byKey, modeName, mapName } = useApp();
   const [mode, setMode] = useState<string | null>(null);
   const [map, setMap] = useState<string | null>(null);
   const [rows, setRows] = useState<TierRow[]>([]);
@@ -28,12 +29,12 @@ export function MetaPage() {
     api.brawler(focus, mode, map).then(setDetail);
   }, [focus, mode, map]);
 
-  const scope = map ?? (mode ? modes[mode]?.ko : '전체 모드');
+  const scope = map ? mapName(map) : mode ? modeName(mode) : t('전체 모드', 'All modes');
 
   return (
     <div className="page meta-page">
       <section className="meta-bar">
-        <h1 className="map-title">메타</h1>
+        <h1 className="map-title">{t('메타', 'Meta')}</h1>
         <div>
           <div className="chips">
             <button
@@ -43,9 +44,9 @@ export function MetaPage() {
                 setMap(null);
               }}
             >
-              전체
+              {t('전체', 'All')}
             </button>
-            {Object.entries(modes).map(([id, m]) => (
+            {Object.keys(modes).map((id) => (
               <button
                 key={id}
                 className={`chip${mode === id ? ' active' : ''}`}
@@ -54,29 +55,29 @@ export function MetaPage() {
                   setMap(null);
                 }}
               >
-                {m.ko}
+                {modeName(id)}
               </button>
             ))}
           </div>
         </div>
         <div className="row">
           <select value={map ?? ''} onChange={(e) => setMap(e.target.value || null)} disabled={!mode}>
-            <option value="">{mode ? '모드 전체' : '모드를 먼저 선택'}</option>
+            <option value="">{mode ? t('모드 전체', 'Whole mode') : t('모드를 먼저 선택', 'Choose a mode first')}</option>
             {maps
               .filter((m) => m.mode === mode)
               .map((m) => (
                 <option key={m.name} value={m.name}>
-                  {m.name}
-                  {m.games ? ` (${m.games.toLocaleString()}판)` : ''}
+                  {mapName(m.name)}
+                  {m.games ? t(` (${m.games.toLocaleString()}판)`, ` (${m.games.toLocaleString()} games)`) : ''}
                 </option>
               ))}
           </select>
         <div className="seg">
           <button className={view === 'tier' ? 'on' : ''} onClick={() => setView('tier')}>
-            티어표
+            {t('티어표', 'Tiers')}
           </button>
           <button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>
-            상세 표
+            {t('상세 표', 'Table')}
           </button>
         </div>
         </div>
@@ -84,8 +85,8 @@ export function MetaPage() {
 
       {data && (
         <p className="muted small">
-          {scope}, 최근 {data.windowDays}일 {data.mapMatches.toLocaleString()}경기
-          {data.confidence === 'heuristic' && ' — 실제 데이터가 부족해 역할 기반 추정치가 섞여 있습니다.'}
+          {t(`${scope}, 최근 ${data.windowDays}일 ${data.mapMatches.toLocaleString()}경기`, `${scope}, last ${data.windowDays} days, ${data.mapMatches.toLocaleString()} matches`)}
+          {data.confidence === 'heuristic' && t(' — 실제 데이터가 부족해 역할 기반 추정치가 섞여 있습니다.', ': too few real matches, so estimates from roles are mixed in.')}
         </p>
       )}
 
@@ -93,29 +94,32 @@ export function MetaPage() {
         <section>
           {data?.confidence === 'heuristic' && view === 'tier' ? (
             <div className="empty">
-              <h3>아직 {scope}의 실제 경기 데이터가 없습니다</h3>
+              <h3>{t(`아직 ${scope}의 실제 경기 데이터가 없습니다`, `No real matches for ${scope} yet`)}</h3>
               <p className="muted">
-                티어표는 실제 랭크 경기 결과로 만듭니다. <a href="#data">데이터·설정</a>에서 공식 API 수집기를 켜거나, 드래프트가 끝난 뒤
-                승패를 기록하면 채워집니다. 그 전까지 드래프트 추천은 역할 기반 추정으로 동작합니다.
+                {t('티어표는 실제 랭크 경기 결과로 만듭니다.', 'Tiers come from real ranked results.')} <a href="#data">{t('데이터·설정', 'Settings')}</a>
+                {t(
+                  '에서 공식 API 수집기를 켜거나, 드래프트가 끝난 뒤 승패를 기록하면 채워집니다. 그 전까지 드래프트 추천은 역할 기반 추정으로 동작합니다.',
+                  ': turn on the official API collector there, or record wins and losses after drafts. Until then the draft advice estimates from roles.',
+                )}
               </p>
               <button className="btn" onClick={() => setView('table')}>
-                추정치 표로 보기
+                {t('추정치 표로 보기', 'See the estimates as a table')}
               </button>
             </div>
           ) : view === 'tier' ? (
             <div className="tiers">
-              {TIERS.map((t) => (
-                <div key={t} className="tier-row">
-                  <span className={`tier-badge t${t}`}>{t}</span>
+              {TIERS.map((tier) => (
+                <div key={tier} className="tier-row">
+                  <span className={`tier-badge t${tier}`}>{tier}</span>
                   <div className="tier-items">
                     {rows
-                      .filter((r) => r.tier === t)
+                      .filter((r) => r.tier === tier)
                       .map((r) => (
                         <button
                           key={r.brawler}
                           className={`tier-item${focus === r.brawler ? ' on' : ''}`}
                           onClick={() => setFocus(r.brawler)}
-                          title={`${name(r.brawler)} · 승률 ${pct(r.winRate)} · ${r.sample}판`}
+                          title={t(`${name(r.brawler)} · 승률 ${pct(r.winRate)} · ${r.sample}판`, `${name(r.brawler)} · win rate ${pct(r.winRate)} · ${r.sample} games`)}
                         >
                           <Avatar k={r.brawler} size={50} />
                           <span>{pct(r.winRate)}</span>
@@ -130,12 +134,12 @@ export function MetaPage() {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>브롤러</th>
-                  <th>역할</th>
-                  <th>티어</th>
-                  <th>승률</th>
-                  <th>픽률</th>
-                  <th>표본</th>
+                  <th>{t('브롤러', 'Brawler')}</th>
+                  <th>{t('역할', 'Role')}</th>
+                  <th>{t('티어', 'Tier')}</th>
+                  <th>{t('승률', 'Win rate')}</th>
+                  <th>{t('픽률', 'Pick rate')}</th>
+                  <th>{t('표본', 'Games')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -161,7 +165,7 @@ export function MetaPage() {
 
         <aside className="panel detail">
           {!detail ? (
-            <p className="muted pad">브롤러를 누르면 상성·시너지·강한 맵을 보여줍니다.</p>
+            <p className="muted pad">{t('브롤러를 누르면 상성·시너지·강한 맵을 보여줍니다.', 'Tap a brawler to see matchups, synergies and its best maps.')}</p>
           ) : (
             <>
               <header className="detail-head">
@@ -169,22 +173,22 @@ export function MetaPage() {
                 <div>
                   <h3>{name(detail.brawler)}</h3>
                   <div className="muted small">
-                    {ROLE_LABEL[byKey.get(detail.brawler)?.role ?? 'unknown']} · {scope} 승률 {pct(detail.winRate)} ·{' '}
-                    {detail.sample.toLocaleString()}판
+                    {ROLE_LABEL[byKey.get(detail.brawler)?.role ?? 'unknown']} ·{' '}
+                    {t(`${scope} 승률 ${pct(detail.winRate)} · ${detail.sample.toLocaleString()}판`, `${scope} win rate ${pct(detail.winRate)} · ${detail.sample.toLocaleString()} games`)}
                   </div>
                 </div>
               </header>
-              <MatchList title="상대하기 어려운 브롤러 (카운터)" rows={detail.counters} neg />
-              <MatchList title="상대하기 좋은 브롤러" rows={detail.goodAgainst} />
-              <MatchList title="같이 하면 좋은 브롤러" rows={detail.synergies} />
+              <MatchList title={t('상대하기 어려운 브롤러 (카운터)', 'Hard to face (counters)')} rows={detail.counters} neg />
+              <MatchList title={t('상대하기 좋은 브롤러', 'Good to face')} rows={detail.goodAgainst} />
+              <MatchList title={t('같이 하면 좋은 브롤러', 'Good together')} rows={detail.synergies} />
               {detail.bestMaps.length > 0 && (
                 <div className="detail-sec">
-                  <h4>강한 맵</h4>
+                  <h4>{t('강한 맵', 'Best maps')}</h4>
                   <ul className="mini">
                     {detail.bestMaps.map((m) => (
                       <li key={m.map}>
                         <span>
-                          {m.map} <span className="muted small">{modes[m.mode]?.ko}</span>
+                          {mapName(m.map)} <span className="muted small">{modeName(m.mode)}</span>
                         </span>
                         <b>{pct(m.winRate)}</b>
                       </li>
@@ -216,7 +220,7 @@ function MatchList({ title, rows, neg }: { title: string; rows: MatchupRow[]; ne
                 {r.delta >= 0 ? '+' : ''}
                 {(r.delta * 25).toFixed(1)}%p
               </b>
-              <span className="muted small"> {r.sample > 0 ? `${r.sample}판` : '추정'}</span>
+              <span className="muted small"> {r.sample > 0 ? t(`${r.sample}판`, `${r.sample} games`) : t('추정', 'estimate')}</span>
             </span>
           </li>
         ))}

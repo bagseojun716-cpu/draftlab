@@ -3,6 +3,7 @@
  * Only the newest frame is kept, in memory, and nothing is written to disk. Capturing stops by
  * itself when no page has asked for a frame for a while.
  */
+import { t } from '../../../shared/i18n.ts';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +35,7 @@ export function findAdb(): string | null {
 /** Runs adb and returns its stdout. ADB_PATH may point at a .mjs/.cjs stub (used by the tests). */
 export function adb(args: string[], timeout = 6000): Promise<Buffer> {
   const bin = findAdb();
-  if (!bin) return Promise.reject(new Error('adb를 찾지 못했습니다 (scrcpy 설치 필요).'));
+  if (!bin) return Promise.reject(new Error(t('adb를 찾지 못했습니다 (scrcpy 설치 필요).', 'adb was not found (scrcpy must be installed).')));
   const stub = /\.[mc]?js$/.test(bin);
   return new Promise((resolve, reject) => {
     const p = spawn(stub ? process.execPath : bin, stub ? [bin, ...args] : args, { windowsHide: true });
@@ -43,7 +44,7 @@ export function adb(args: string[], timeout = 6000): Promise<Buffer> {
     let err = '';
     const timer = setTimeout(() => {
       p.kill();
-      reject(new Error('휴대폰이 응답하지 않습니다.'));
+      reject(new Error(t('휴대폰이 응답하지 않습니다.', 'The phone does not answer.')));
     }, timeout);
     p.stdout.on('data', (d: Buffer) => {
       size += d.length;
@@ -58,7 +59,7 @@ export function adb(args: string[], timeout = 6000): Promise<Buffer> {
     p.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(Buffer.concat(out));
-      else reject(new Error(err.trim() || `adb 종료 코드 ${code}`));
+      else reject(new Error(err.trim() || t(`adb 종료 코드 ${code}`, `adb exit code ${code}`)));
     });
   });
 }
@@ -81,8 +82,8 @@ export async function ensureDevice(): Promise<string> {
   }
   const ready = devs.find((d) => d.state === 'device');
   if (ready) return ready.serial;
-  if (devs.some((d) => d.state === 'unauthorized')) throw new Error('휴대폰에서 디버깅 허용을 눌러 주세요.');
-  throw new Error('휴대폰이 보이지 않습니다. 무선 디버깅이 켜져 있고 같은 Wi-Fi인지 확인하세요.');
+  if (devs.some((d) => d.state === 'unauthorized')) throw new Error(t('휴대폰에서 디버깅 허용을 눌러 주세요.', 'Please allow debugging on the phone.'));
+  throw new Error(t('휴대폰이 보이지 않습니다. 무선 디버깅이 켜져 있고 같은 Wi-Fi인지 확인하세요.', 'The phone cannot be seen. Check that wireless debugging is on and it is on the same Wi-Fi.'));
 }
 
 const st = {
@@ -119,7 +120,7 @@ async function loop(id: number) {
         st.format = 'png';
         continue;
       }
-      if (st.format === 'png' && !isPng(buf)) throw new Error('휴대폰 화면을 읽지 못했습니다.');
+      if (st.format === 'png' && !isPng(buf)) throw new Error(t('휴대폰 화면을 읽지 못했습니다.', 'Could not read the phone screen.'));
       if (!alive()) break;
       st.frame = buf;
       st.seq++;

@@ -12,11 +12,14 @@ import { brawlerDetail, summarise, tierList } from '../../../shared/engine/servi
 import { addMatches } from '../../../shared/engine/stats.ts';
 import { BUFFIE_BRAWLERS } from '../../../shared/meta/buffies.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
-import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, squash } from '../../../shared/meta/siteParse.ts';
-import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, SOMEONE_VIDEOS } from '../../../shared/meta/someone.ts';
+import { getLang, learnKorean, t } from '../../../shared/i18n.ts';
+import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, parseMapTitle, squash } from '../../../shared/meta/siteParse.ts';
+import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, someoneVideos } from '../../../shared/meta/someone.ts';
 import type { Brawler, MetaSources, Role, Settings, Status } from '../../../shared/types.ts';
 import type { Api, UserMatch } from './api.ts';
 import { parsePlayer } from '../../../shared/engine/inventory.ts';
+import { matesFromBattles } from '../../../shared/engine/party.ts';
+import { isProStats } from '../../../shared/meta/pro.ts';
 import { native, playerJson, sitePage } from './native.ts';
 import type { TaughtImage } from './recognizer.ts';
 
@@ -98,7 +101,7 @@ async function open(): Promise<World> {
   if (world) return world;
   opening ??= (async () => {
     const found = [await cached(), await read('./data/meta.json')].filter((b): b is Bundle => !!b).sort((a, b) => b.made - a.made)[0] ?? (await read(REMOTE, true));
-    if (!found) throw new Error('자료를 받지 못했어요. 인터넷 연결을 확인해 주세요.');
+    if (!found) throw new Error(t('자료를 받지 못했어요. 인터넷 연결을 확인해 주세요.', 'Could not get the data. Please check the internet connection.'));
     build(found);
     void update();
     void refreshSites();
@@ -134,10 +137,11 @@ provideFacts({
   },
   abilities: (k) => unpackAbilities(world!.bundle, k),
   buffies: (k) => (world!.bundle.buffies?.length ? world!.bundle.buffies : BUFFIE_BRAWLERS).includes(k),
+  pro: () => (isProStats(world?.bundle.pro) ? world!.bundle.pro : null),
 });
 
 async function refreshSites(force = false): Promise<string> {
-  if (!native() || siteState.running || !world) return native() ? '' : '메타 사이트 자료는 앱에서만 받을 수 있어요.';
+  if (!native() || siteState.running || !world) return native() ? '' : t('메타 사이트 자료는 앱에서만 받을 수 있어요.', 'Meta site data can only be fetched in the app.');
   const due = (s: SiteSource) => force || Date.now() - (site.t[s] ?? 0) > DAY;
   siteState.running = true;
   siteState.errors = [];
@@ -147,7 +151,7 @@ async function refreshSites(force = false): Promise<string> {
     try {
       const n = await f();
       site.t[s] = Date.now();
-      done.push(`${label} ${n}명`);
+      done.push(t(`${label} ${n}명`, `${label} ${n} brawlers`));
     } catch (e) {
       siteState.errors.push((e as Error).message);
     }
@@ -156,20 +160,55 @@ async function refreshSites(force = false): Promise<string> {
   await one('brawlup-tier', 'brawl-up', async () => {
     const p = parseBrawlUpTiers(await sitePage('https://brawl-up.com/tierlist'));
     const rows = Object.entries(p.index).flatMap(([k, v]) => (bySquash.has(k) ? [[bySquash.get(k)!, v] as const] : []));
-    if (rows.length < 60) throw new Error('brawl-up.com 티어표 형식이 바뀐 것 같아요.');
+    if (rows.length < 60) throw new Error(t('brawl-up.com 티어표 형식이 바뀐 것 같아요.', 'The brawl-up.com tier list seems to have changed its layout.'));
     site.up = Object.fromEntries(rows);
     site.slugs = p.slugs;
     return rows.length;
   });
   await one('brawlstats-tier', 'brawlstats', async () => {
-    const t = parseBrawlStatsTiers(await sitePage('https://brawlstats.org/tier'), new Map(world!.roster.map((b) => [squash(b.ko), b.key])));
-    if (Object.keys(t).length < 40) throw new Error('brawlstats.org 티어표 형식이 바뀐 것 같아요.');
-    site.bs = t;
-    return Object.keys(t).length;
+    const tiers = parseBrawlStatsTiers(await sitePage('https://brawlstats.org/tier'), new Map(world!.roster.map((b) => [squash(b.ko), b.key])));
+    if (Object.keys(tiers).length < 40) throw new Error(t('brawlstats.org 티어표 형식이 바뀐 것 같아요.', 'The brawlstats.org tier list seems to have changed its layout.'));
+    site.bs = tiers;
+    return Object.keys(tiers).length;
   });
   siteState.running = false;
   save('draftlab.sites', site);
-  return done.join(', ') || siteState.errors[0] || '이미 최신이에요.';
+  return done.join(', ') || siteState.errors[0] || t('이미 최신이에요.', 'Already up to date.');
+}
+
+// ---------- Korean map names (the app only, when Korean is chosen) ----------
+// The official API names maps in English only. The Korean site that is already read for its tier
+// list has a page per ranked map whose title carries the official Korean name; each is read once.
+const korean = load<{ maps: Record<string, string>; tried: Record<string, number> }>('draftlab.korean', { maps: {}, tried: {} });
+learnKorean(Object.entries(korean.maps));
+let naming = false;
+async function koreanMapNames(maps: [string, string][]) {
+  if (naming || !native() || getLang() !== 'ko') return;
+  naming = true;
+  let learned = false;
+  try {
+    for (const [name, mode] of maps) {
+      if (korean.maps[name] || Date.now() - (korean.tried[name] ?? 0) < 7 * DAY) continue;
+      korean.tried[name] = Date.now();
+      try {
+        const ko = parseMapTitle(await sitePage(`https://brawlstats.org/mode/${mode}/${encodeURIComponent(name)}`));
+        if (ko) {
+          korean.maps[name] = ko;
+          learned = true;
+        }
+      } catch {
+        /* the English name stays */
+      }
+      save('draftlab.korean', korean);
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  } finally {
+    naming = false;
+  }
+  if (learned) {
+    learnKorean(Object.entries(korean.maps));
+    window.dispatchEvent(new Event('draftlab:names'));
+  }
 }
 
 /** The recommended build of one brawler, kept for a week. */
@@ -191,7 +230,7 @@ const ctxOf = (w: World, mode: string | null, map: string | null): Ctx => ({
   mode: mode ?? w.bundle.maps.find(([n]) => n.toLowerCase() === map?.toLowerCase())?.[1] ?? w.model.stats.mapMode.get(map ?? '') ?? null,
 });
 const sum = (w: World, ctx: Ctx) => summarise(w.model, ctx, w.model.stats.matches, w.bundle.windowDays, w.bundle.calibration.calibrated);
-const no = (what: string) => () => Promise.reject(new Error(`${what}은(는) PC 버전에서만 쓸 수 있어요.`));
+const no = (what: string, en: string) => () => Promise.reject(new Error(t(`${what}은(는) PC 버전에서만 쓸 수 있어요.`, `${en} only works in the PC version.`)));
 
 export const localApi: Api = {
   brawlers: async () => (await open()).roster,
@@ -204,6 +243,7 @@ export const localApi: Api = {
   modes: async () => MODES,
   maps: async () => {
     const w = await open();
+    void koreanMapNames(w.bundle.maps);
     return w.bundle.maps
       .map(([name, mode]) => ({ name, mode, games: w.model.stats.mapMatches.get(name) ?? 0 }))
       .sort((a, b) => a.mode.localeCompare(b.mode) || b.games - a.games || a.name.localeCompare(b.name));
@@ -217,24 +257,25 @@ export const localApi: Api = {
     const w = await open();
     return brawlerDetail(w.model, w.roster, key, ctxOf(w, mode, map));
   },
-  analyze: async (state, mains, inventory) => {
+  analyze: async (state, mains, inventory, _signal, owner) => {
     const w = await open();
     void update();
     const ctx = ctxOf(w, state.mode, state.map);
-    return analyzeDraft(w.model, w.roster, state, ctx, mains, sum(w, ctx), inventory);
+    return analyzeDraft(w.model, w.roster, state, ctx, mains, sum(w, ctx), inventory, owner);
   },
   loadout: async (b) => {
     const w = await open();
     // The preparation screen lasts 15 seconds: never wait long for a website.
     await Promise.race([Promise.all(b.brawlers.map(sitePageOf)), new Promise((r) => setTimeout(r, 1200))]);
     const ctx = ctxOf(w, b.mode, b.map);
-    return b.brawlers.map((k) => loadout(w.roster, k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, k === b.mine ? b.inventory : null));
+    return b.brawlers.map((k) => loadout(w.roster, k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, b.owned?.[k] ?? (k === b.mine ? b.inventory : null)));
   },
   parts: async () => {
     const w = await open();
     return Object.fromEntries(w.roster.map((b) => [b.key, { ...unpackAbilities(w.bundle, b.key), buffies: hasBuffies(b.key) }]));
   },
   player: async (tag) => parsePlayer(await playerJson(tag)),
+  mates: async (tag) => matesFromBattles(await playerJson(tag, 'battlelog'), tag),
   status: async () => {
     const w = await open();
     const mine = load<UserMatch[]>('draftlab.matches', []).length;
@@ -261,16 +302,24 @@ export const localApi: Api = {
     const s: MetaSources = {
       weights: WEIGHTS,
       mix: META_MIX,
-      someone: { channel: 'https://www.youtube.com/@Someone_BS', checked: SOMEONE_CHECKED, videos: SOMEONE_VIDEOS, tiers: Object.values(SOMEONE_TIERS).flat().length, loadouts: SOMEONE_LOADOUT_COUNT },
+      someone: { channel: 'https://www.youtube.com/@Someone_BS', checked: SOMEONE_CHECKED, videos: someoneVideos(), tiers: Object.values(SOMEONE_TIERS).flat().length, loadouts: SOMEONE_LOADOUT_COUNT },
       sites: {
         running: siteState.running,
-        message: native() ? '' : '메타 사이트 자료는 앱에서만 받을 수 있어요. 웹에서는 그 몫을 섬원과 경쟁전 기록이 나눠 가져요.',
+        message: native() ? '' : t('메타 사이트 자료는 앱에서만 받을 수 있어요. 웹에서는 그 몫을 섬원과 경쟁전 기록이 나눠 가져요.', 'Meta site data can only be fetched in the app. On the web, SOMEONE and the ranked matches share its part.'),
         errors: siteState.errors,
         sources: [
-          { source: 'own', label: '경쟁전 기록 집계', url: 'https://developer.brawlstars.com', t: w.bundle.made, n: w.roster.length },
-          { source: 'brawlup-tier', label: 'brawl-up.com 메타 지수', url: 'https://brawl-up.com/tierlist', t: site.t['brawlup-tier'] ?? null, n: Object.keys(site.up).length },
-          { source: 'brawlup-page', label: 'brawl-up.com 추천 세팅 (고른 브롤러만)', url: 'https://brawl-up.com/tierlist', t: Math.max(0, ...Object.values(site.pages).map((p) => p.t)) || null, n: Object.keys(site.pages).length },
-          { source: 'brawlstats-tier', label: 'brawlstats.org 경쟁전 티어', url: 'https://brawlstats.org/tier', t: site.t['brawlstats-tier'] ?? null, n: Object.keys(site.bs).length },
+          { source: 'own', label: t('경쟁전 기록 집계', 'Ranked matches counted'), url: 'https://developer.brawlstars.com', t: w.bundle.made, n: w.roster.length },
+          { source: 'brawlup-tier', label: t('brawl-up.com 메타 지수', 'brawl-up.com meta index'), url: 'https://brawl-up.com/tierlist', t: site.t['brawlup-tier'] ?? null, n: Object.keys(site.up).length },
+          { source: 'brawlup-page', label: t('brawl-up.com 추천 세팅 (고른 브롤러만)', 'brawl-up.com builds (picked brawlers only)'), url: 'https://brawl-up.com/tierlist', t: Math.max(0, ...Object.values(site.pages).map((p) => p.t)) || null, n: Object.keys(site.pages).length },
+          { source: 'brawlstats-tier', label: t('brawlstats.org 경쟁전 티어', 'brawlstats.org ranked tiers'), url: 'https://brawlstats.org/tier', t: site.t['brawlstats-tier'] ?? null, n: Object.keys(site.bs).length },
+          {
+            source: 'pro',
+            label: t('Liquipedia 프로 대회 밴픽 (CC BY-SA 3.0)', 'Liquipedia pro tournament picks and bans (CC BY-SA 3.0)'),
+            url: 'https://liquipedia.net/brawlstars/',
+            t: isProStats(w.bundle.pro) ? w.bundle.pro.made : null,
+            n: isProStats(w.bundle.pro) ? Object.keys(w.bundle.pro.pick).length : 0,
+            games: isProStats(w.bundle.pro) ? w.bundle.pro.games : 0,
+          },
         ],
       },
     };
@@ -280,7 +329,7 @@ export const localApi: Api = {
     await open();
     const newer = await update(true);
     const sites = await refreshSites(true);
-    return { message: [newer ? '경쟁전 기록을 새로 받았어요.' : '경쟁전 기록은 최신이에요.', sites].filter(Boolean).join(' ') };
+    return { message: [newer ? t('경쟁전 기록을 새로 받았어요.', 'Got newer ranked matches.') : t('경쟁전 기록은 최신이에요.', 'Ranked matches are up to date.'), sites].filter(Boolean).join(' ') };
   },
   settings: async () => ({ windowDays: (await open()).bundle.windowDays, minLevel: 0, includeTrophy: false }),
   saveSettings: async () => ({ windowDays: (await open()).bundle.windowDays, minLevel: 0, includeTrophy: false }) as Settings,
@@ -294,21 +343,21 @@ export const localApi: Api = {
   },
   userMatches: async () => load<UserMatch[]>('draftlab.matches', []),
   templates: async () => load<Taught[]>('draftlab.templates', []),
-  addTemplate: async (t) => {
+  addTemplate: async (picture) => {
     const all = load<Taught[]>('draftlab.templates', []);
     const id = Math.max(0, ...all.map((x) => x.id)) + 1;
-    save('draftlab.templates', [...all, { ...t, id, created: Date.now() }]);
+    save('draftlab.templates', [...all, { ...picture, id, created: Date.now() }]);
     return { id };
   },
   deleteTemplate: async (id) => {
-    save('draftlab.templates', load<Taught[]>('draftlab.templates', []).filter((t) => t.id !== id));
+    save('draftlab.templates', load<Taught[]>('draftlab.templates', []).filter((x) => x.id !== id));
     return {};
   },
-  vision: no('Claude 인식'),
-  runCollector: no('수집기'),
-  importData: no('가져오기'),
-  phoneStatus: no('폰 직접 읽기'),
-  phoneStart: no('폰 직접 읽기'),
-  phoneStop: no('폰 직접 읽기'),
-  phoneFrame: no('폰 직접 읽기'),
+  vision: no('Claude 인식', 'Claude reading'),
+  runCollector: no('수집기', 'The collector'),
+  importData: no('가져오기', 'Import'),
+  phoneStatus: no('폰 직접 읽기', 'Reading the phone'),
+  phoneStart: no('폰 직접 읽기', 'Reading the phone'),
+  phoneStop: no('폰 직접 읽기', 'Reading the phone'),
+  phoneFrame: no('폰 직접 읽기', 'Reading the phone'),
 };

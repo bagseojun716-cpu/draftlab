@@ -3,6 +3,7 @@
  * uses, so nothing extra is installed). Screenshots over Wi-Fi take over a second each; this needs
  * a fraction of the data. The video goes straight to the page that asked and is never stored.
  */
+import { t } from '../../../shared/i18n.ts';
 import { randomInt } from 'node:crypto';
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,10 +26,10 @@ async function scrcpy(): Promise<{ jar: string; version: string }> {
   const dir = bin ? path.dirname(bin) : '';
   const jar = path.join(dir, 'scrcpy-server');
   const exe = path.join(dir, process.platform === 'win32' ? 'scrcpy.exe' : 'scrcpy');
-  if (!bin || !fs.existsSync(jar) || !fs.existsSync(exe)) throw new Unsupported('scrcpy가 없어 영상 전송을 쓸 수 없습니다.');
+  if (!bin || !fs.existsSync(jar) || !fs.existsSync(exe)) throw new Unsupported(t('scrcpy가 없어 영상 전송을 쓸 수 없습니다.', 'Without scrcpy the video cannot be used.'));
   const out = await new Promise<string>((resolve) => execFile(exe, ['--version'], { windowsHide: true, timeout: 5000 }, (_e, stdout) => resolve(stdout)));
   const version = /scrcpy\s+v?(\d+(?:\.\d+)+)/.exec(out)?.[1];
-  if (!version) throw new Unsupported('scrcpy 버전을 알 수 없습니다.');
+  if (!version) throw new Unsupported(t('scrcpy 버전을 알 수 없습니다.', 'The scrcpy version is unknown.'));
   return { jar, version };
 }
 
@@ -48,7 +49,7 @@ function connect(port: number, stillRunning: () => boolean): Promise<{ socket: n
   return new Promise((resolve, reject) => {
     // adb accepts the connection before the phone listens, so only received data proves it works.
     const attempt = () => {
-      if (Date.now() > deadline || !stillRunning()) return reject(new Error('휴대폰이 영상을 보내지 않습니다.'));
+      if (Date.now() > deadline || !stillRunning()) return reject(new Error(t('휴대폰이 영상을 보내지 않습니다.', 'The phone sends no video.')));
       const s = net.connect(port, '127.0.0.1');
       let done = false;
       const timer = setTimeout(() => s.destroy(), Math.max(500, deadline - Date.now()));
@@ -69,7 +70,7 @@ function connect(port: number, stillRunning: () => boolean): Promise<{ socket: n
 }
 
 export async function openVideo(): Promise<Session> {
-  if (current) throw new Error('다른 창에서 이미 폰 화면을 읽고 있습니다.');
+  if (current) throw new Error(t('다른 창에서 이미 폰 화면을 읽고 있습니다.', 'Another window is already reading the phone.'));
   const { jar, version } = await scrcpy();
   const serial = await ensureDevice();
   await adb(['-s', serial, 'push', jar, REMOTE], 20_000);
@@ -111,7 +112,7 @@ export async function openVideo(): Promise<Session> {
     socket.once('close', session.close);
     if (current) {
       session.close();
-      throw new Error('다른 창에서 이미 폰 화면을 읽고 있습니다.');
+      throw new Error(t('다른 창에서 이미 폰 화면을 읽고 있습니다.', 'Another window is already reading the phone.'));
     }
     return (current = session);
   } catch (e) {

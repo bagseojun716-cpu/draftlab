@@ -15,7 +15,9 @@ import type {
   PhoneStatus,
 } from '../../../shared/types.ts';
 import { provideFacts } from '../../../shared/engine/facts.ts';
+import { getLang, t } from '../../../shared/i18n.ts';
 import type { Inventory } from '../../../shared/engine/inventory.ts';
+import type { Mates } from '../../../shared/engine/party.ts';
 import { localApi } from './local.ts';
 import { STANDALONE } from './mode.ts';
 import type { TaughtImage } from './recognizer.ts';
@@ -23,7 +25,8 @@ import type { TaughtImage } from './recognizer.ts';
 async function req<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: init?.json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    // The PC server writes its reasons and messages in the language picked here.
+    headers: { 'X-Lang': getLang(), ...(init?.json !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body,
   });
   // A successful answer that is cut off (aborted, server restarting) must fail, not pass as {}.
@@ -62,12 +65,15 @@ const serverApi = {
     req<{ rows: TierRow[]; data: DataSummary; ctx: { mode: string | null; map: string | null } }>(`/tier${q({ mode, map })}`),
   brawler: (key: string, mode: string | null, map: string | null) =>
     req<BrawlerDetail>(`/brawler/${encodeURIComponent(key)}${q({ mode, map })}`),
-  analyze: (state: DraftState, mains: string[], inventory: Inventory | null, signal?: AbortSignal) =>
-    req<DraftAnalysis>('/draft/analyze', { method: 'POST', json: { state, mains, inventory }, signal }),
+  /** `owner`: the friend whose collection `inventory` is, when the next pick is theirs. */
+  analyze: (state: DraftState, mains: string[], inventory: Inventory | null, signal?: AbortSignal, owner?: string) =>
+    req<DraftAnalysis>('/draft/analyze', { method: 'POST', json: { state, mains, inventory, owner }, signal }),
   /** Everything the game has for each brawler. */
   parts: () => req<Record<string, { sp: string[]; gadget: string[]; gear: string[]; hyper: string[]; buffies: boolean }>>('/parts'),
   /** A player's collection, straight from the official API. */
   player: (tag: string) => req<Inventory>(`/player/${encodeURIComponent(tag)}`),
+  /** Who was on the player's team in recent games, from the battle log. */
+  mates: (tag: string) => req<Mates>(`/player/${encodeURIComponent(tag)}/mates`),
   vision: (image: string) => req<VisionResult>('/vision/analyze', { method: 'POST', json: { image } }),
   status: () => req<Status>('/status'),
   runCollector: () => req<{ message: string }>('/collector/run', { method: 'POST' }),
@@ -76,7 +82,8 @@ const serverApi = {
   recordMatch: (m: { mode: string; map: string; ally: string[]; enemy: string[]; won: boolean }) =>
     req('/matches/user', { method: 'POST', json: m }),
   userMatches: () => req<UserMatch[]>('/matches/user'),
-  loadout: (b: { brawlers: string[]; map: string | null; mode: string | null; ally: string[]; enemy: string[]; mine?: string | null; inventory?: Inventory | null }) =>
+  /** `owned`: the collection of whoever plays each brawler, when it is known (the player, or a friend). */
+  loadout: (b: { brawlers: string[]; map: string | null; mode: string | null; ally: string[]; enemy: string[]; mine?: string | null; inventory?: Inventory | null; owned?: Record<string, Inventory> }) =>
     req<LoadoutAdvice[]>('/loadout', { method: 'POST', json: b }),
   metaSources: () => req<MetaSources>('/meta/sources'),
   refreshMeta: () => req<{ message: string }>('/meta/refresh', { method: 'POST' }),
@@ -85,9 +92,9 @@ const serverApi = {
   phoneStop: () => req<PhoneStatus>('/phone/stop', { method: 'POST' }),
   /** Newest phone frame after `seq`, or null when there is nothing new. */
   phoneFrame: async (seq: number): Promise<{ blob: Blob; seq: number } | null> => {
-    const r = await fetch(`/api/phone/frame?after=${seq}`, { headers: { 'X-DraftLab': '1' } });
+    const r = await fetch(`/api/phone/frame?after=${seq}`, { headers: { 'X-DraftLab': '1', 'X-Lang': getLang() } });
     if (r.status === 204) return null;
-    if (!r.ok) throw new Error(`폰 화면 ${r.status}`);
+    if (!r.ok) throw new Error(t(`폰 화면 ${r.status}`, `Phone screen ${r.status}`));
     return { blob: await r.blob(), seq: Number(r.headers.get('X-Frame-Seq')) };
   },
   templates: () => req<(TaughtImage & { created: number })[]>('/templates'),

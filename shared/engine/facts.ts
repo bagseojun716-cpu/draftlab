@@ -1,3 +1,5 @@
+import type { ProStats } from '../meta/pro.ts';
+
 /** What the engine knows about brawlers beyond match counts. Filled in by whoever runs it (PC server, web page, phone app). */
 export interface Abilities {
   sp: string[];
@@ -12,6 +14,8 @@ export interface FactSource {
   abilities(key: string): Abilities;
   /** Does the game have buffies for this brawler? */
   buffies(key: string): boolean;
+  /** Picks and bans at top-tier tournaments, when they have been collected. */
+  pro?(): ProStats | null;
 }
 const NONE: Abilities = { sp: [], gadget: [], gear: [], hyper: [] };
 let source: FactSource = { site: () => new Map(), abilities: () => NONE, buffies: () => false };
@@ -21,3 +25,4 @@ export const provideFacts = (s: FactSource) => {
 export const siteFacts = (s: SiteSource) => source.site(s);
 export const getAbilities = (key: string) => source.abilities(key);
 export const hasBuffies = (key: string) => source.buffies(key);
+export const proFacts = (): ProStats | null => source.pro?.() ?? null;

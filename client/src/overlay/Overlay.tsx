@@ -3,6 +3,7 @@
  * filter buttons, so no brawler is ever covered; the list opens only when the player taps the bar and
  * closes by itself. It appears on the draft screen and disappears when the battle starts.
  */
+import { gameName, getLang, t } from '../../../shared/i18n.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LoadoutAdvice, LoadoutOption, Recommendation } from '../../../shared/types.ts';
 import { Avatar } from '../components/Avatar.tsx';
@@ -16,6 +17,7 @@ import { useFlip } from '../lib/motion.ts';
 import { native, nativeStatus } from '../lib/native.ts';
 import { prepareDigits } from '../lib/pickOrder.ts';
 import { EMPTY_KEY, Recognizer, type SlotResult } from '../lib/recognizer.ts';
+import type { Friend } from '../lib/party.ts';
 import { matchesQuery, pct, useApp } from '../lib/store.tsx';
 import { type Slot, useDraft } from '../lib/useDraft.ts';
 import { barPlace, panelPlace } from './place.ts';
@@ -27,6 +29,7 @@ const NEW_DRAFT_MS = 45_000;
 /** The list never stays over the brawlers for longer than this without being touched. */
 const OPEN_MS = 12_000;
 const CONSONANTS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'];
+const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
 type View = { at: 'list' } | { at: 'rec'; key: string } | { at: 'slots' } | { at: 'pick'; slot: Slot };
 
@@ -41,7 +44,7 @@ export function Overlay() {
   const [leftAt, setLeftAt] = useState(0);
   const [closed, setClosed] = useState(false);
   const [results, setResults] = useState<(SlotResult & { thumb: string })[]>([]);
-  const [problem, setProblem] = useState('준비 중');
+  const [problem, setProblem] = useState(t('준비 중', 'Getting ready'));
 
   // ---------- reading ----------
   const recognizer = useRef<Recognizer | null>(null);
@@ -49,12 +52,12 @@ export function Overlay() {
   useEffect(() => {
     if (!roster.length || !maps.length) return;
     let on = true;
-    Promise.all([api.templates().then((t) => Recognizer.create(roster, t)), prepareMapNames(maps.map((m) => m.name)), prepareDigits()])
+    Promise.all([api.templates().then((taught) => Recognizer.create(roster, taught)), prepareMapNames(maps.map((m) => m.name)), prepareDigits()])
       .then(([r]) => {
         if (!on) return;
         recognizer.current = r;
         reader.current = new FrameReader(r);
-        setProblem(r.counts.pick < 60 ? '브롤러 그림을 못 받았어요. 인터넷을 확인해 주세요.' : '');
+        setProblem(r.counts.pick < 60 ? t('브롤러 그림을 못 받았어요. 인터넷을 확인해 주세요.', 'Could not get the brawler pictures. Please check the internet.') : '');
       })
       .catch((e) => on && setProblem((e as Error).message));
     return () => {
@@ -154,9 +157,21 @@ export function Overlay() {
   const recs = all(curTab);
   const best = all(autoTab);
   const before = mine && !mine.key ? list.filter((s) => s.n < mine.n && !s.key).length : 0;
-  const head = prep ? '추천 세팅' : d.banPhase ? `밴 ${compact(board.bans).length}/6` : myTurn ? '내 차례' : before ? `${before}픽 뒤 내 차례` : list.find((s) => s.n === now[0])?.side === 'ally' ? '우리 팀 차례' : '상대 차례';
+  const head = prep
+    ? t('추천 세팅', 'Loadout')
+    : d.banPhase
+      ? t(`밴 ${compact(board.bans).length}/6`, `Bans ${compact(board.bans).length}/6`)
+      : myTurn
+        ? t('내 차례', 'My turn')
+        : list.find((s) => s.n === now[0])?.side === 'ally' && d.turnOwner?.who === 'friend'
+          ? t(`${d.turnOwner.friend.name || '친구'} 차례`, `${d.turnOwner.friend.name || 'Friend'}’s turn`)
+        : before
+          ? t(`${before}픽 뒤 내 차례`, `Me in ${before} picks`)
+          : list.find((s) => s.n === now[0])?.side === 'ally'
+            ? t('우리 팀 차례', 'Our turn')
+            : t('상대 차례', 'Enemy turn');
   const unread = results.filter((r) => r.locked && !r.key).length;
-  const kit = useLoadout(board.map, board.mode, prep ? board.ally : [], d.state.enemy, board.mySeat);
+  const kit = useLoadout(board.map, board.mode, prep ? board.ally : [], d.state.enemy, board.mySeat, d.owned);
   const rows = useFlip<HTMLOListElement>(recs.map((r) => r.brawler).join() + open);
 
   const correct = async (slot: Slot, key: string) => {
@@ -165,9 +180,9 @@ export function Overlay() {
     setView({ at: 'list' });
     if (!r?.thumb || !recognizer.current || r.key === key) return;
     const kind = slot.kind === 'bans' ? 'ban' : 'pick';
-    const t = { brawler: key, image: r.thumb, note: r.slot.label, kind } as const;
-    const { id } = await api.addTemplate(t);
-    await recognizer.current.addTaught({ ...t, id });
+    const taught = { brawler: key, image: r.thumb, note: r.slot.label, kind } as const;
+    const { id } = await api.addTemplate(taught);
+    await recognizer.current.addTaught({ ...taught, id });
   };
 
   if (!shown) return null;
@@ -180,7 +195,7 @@ export function Overlay() {
           setOpen(true);
           setTouched((n) => n + 1);
         }}
-        aria-label="추천 자세히 보기"
+        aria-label={t('추천 자세히 보기', 'Open the advice')}
       >
         {problem ? (
           <span className="bar-text">{problem}</span>
@@ -211,15 +226,15 @@ export function Overlay() {
     <section className={`ov${myTurn ? ' turn' : ''}`} onPointerDown={() => setTouched((n) => n + 1)}>
       <header className="ov-head">
         {view.at !== 'list' && (
-          <button className="ov-x" aria-label="뒤로" onClick={() => setView({ at: 'list' })}>
+          <button className="ov-x" aria-label={t('뒤로', 'Back')} onClick={() => setView({ at: 'list' })}>
             ‹
           </button>
         )}
         <span className="ov-title">{head}</span>
         <button className="ov-hide" onClick={() => setClosed(true)}>
-          이번 판 숨기기
+          {t('이번 판 숨기기', 'Hide this game')}
         </button>
-        <button className="ov-x" aria-label="접기" onClick={() => setOpen(false)}>
+        <button className="ov-x" aria-label={t('접기', 'Fold')} onClick={() => setOpen(false)}>
           ×
         </button>
       </header>
@@ -238,6 +253,11 @@ export function Overlay() {
             setView({ at: 'list' });
           }}
           onPick={(k) => void correct(view.slot, k)}
+          friends={view.slot.kind === 'ally' && view.slot.i !== board.mySeat ? d.partyOn.filter((f) => (board.owners ?? [])[(view.slot as Slot).i] !== f.tag) : []}
+          onFriend={(tag) => {
+            d.setOwner((view.slot as Slot).i, tag);
+            setView({ at: 'list' });
+          }}
         />
       ) : prep ? (
         <Kit all={kit.data} keys={kit.keys} mine={kit.mine} />
@@ -262,9 +282,9 @@ export function Overlay() {
           {!prep &&
             (
               [
-                ['pick', '픽'],
-                ['ban', '밴'],
-                ['threat', '상대'],
+                ['pick', t('픽', 'Pick')],
+                ['ban', t('밴', 'Ban')],
+                ['threat', t('상대', 'Enemy')],
               ] as [RecKind, string][]
             ).map(([k, label]) => (
               <button key={k} className={curTab === k ? 'on' : ''} onClick={() => setTab(k)}>
@@ -272,7 +292,7 @@ export function Overlay() {
               </button>
             ))}
           <button className={unread ? 'ask' : ''} onClick={() => setView({ at: 'slots' })}>
-            {unread ? `모르는 칸 ${unread}` : '고치기'}
+            {unread ? t(`모르는 칸 ${unread}`, `${unread} unknown`) : t('고치기', 'Fix')}
           </button>
         </footer>
       )}
@@ -289,8 +309,8 @@ function KitLine({ a, name, slim }: { a: LoadoutAdvice; name: (k: string) => str
     <>
       {!slim && <Avatar k={a.brawler} size={36} />}
       <span className="bar-kit">
-        <b>{top || `${name(a.brawler)} 세팅`}</b>
-        <span>{gears || '기어 없음'}</span>
+        <b>{top || t(`${name(a.brawler)} 세팅`, `${name(a.brawler)} loadout`)}</b>
+        <span>{gears || t('기어 없음', 'No gears')}</span>
       </span>
     </>
   );
@@ -309,7 +329,7 @@ function Detail({ rec, kind }: { rec?: Recommendation; kind: RecKind }) {
       {kind !== 'ban' && <Parts rec={rec} />}
       <Ready rec={rec} />
       <ul className="ov-why">
-        {kind === 'pick' && rec.expectedWin !== undefined && <li>예상 승률 {pct(rec.expectedWin, 0)}</li>}
+        {kind === 'pick' && rec.expectedWin !== undefined && <li>{t(`예상 승률 ${pct(rec.expectedWin, 0)}`, `Expected win ${pct(rec.expectedWin, 0)}`)}</li>}
         {rec.reasons.map((x) => (
           <li key={x.text} className={x.value > 0.005 ? 'pos' : x.value < -0.005 ? 'neg' : ''}>
             {x.text}
@@ -339,38 +359,63 @@ function Slots({ board, results, onSlot }: { board: ReturnType<typeof useDraft>[
   );
   return (
     <div className="ov-body">
-      <p className="ov-note">틀린 칸을 눌러 고쳐 주세요. 그 그림을 기억해 둘게요.</p>
-      {row('ally', 0, '우리')}
-      {row('enemy', 0, '상대')}
-      {row('bans', 0, '우리 밴')}
-      {row('bans', 3, '상대 밴')}
+      <p className="ov-note">{t('틀린 칸을 눌러 고쳐 주세요. 그 그림을 기억해 둘게요.', 'Tap a wrong slot to fix it. The picture is remembered.')}</p>
+      {row('ally', 0, t('우리', 'Ours'))}
+      {row('enemy', 0, t('상대', 'Enemy'))}
+      {row('bans', 0, t('우리 밴', 'Our bans'))}
+      {row('bans', 3, t('상대 밴', 'Enemy bans'))}
     </div>
   );
 }
 
-function Pick({ slot, mySeat, onSeat, onPick }: { slot: Slot; mySeat: number | null; onSeat: () => void; onPick: (k: string) => void }) {
-  const { roster } = useApp();
+function Pick({
+  slot,
+  mySeat,
+  onSeat,
+  onPick,
+  friends,
+  onFriend,
+}: {
+  slot: Slot;
+  mySeat: number | null;
+  onSeat: () => void;
+  onPick: (k: string) => void;
+  friends: Friend[];
+  onFriend: (tag: string) => void;
+}) {
+  const { roster, name } = useApp();
   const [q, setQ] = useState('');
-  const list = useMemo(() => roster.filter((b) => b.key !== EMPTY_KEY && (!q || (matchesQuery(b, q) && startsWith(b.ko, q)))), [roster, q]);
+  const en = getLang() === 'en';
+  const list = useMemo(
+    () => roster.filter((b) => b.key !== EMPTY_KEY && (!q || (en ? b.name.toUpperCase().startsWith(q) : matchesQuery(b, q) && startsWith(b.ko, q)))),
+    [roster, q, en],
+  );
+  // The first letters that some brawler's name starts with, in the chosen language.
+  const firsts = en ? LETTERS.filter((c) => roster.some((b) => b.name.toUpperCase().startsWith(c))) : CONSONANTS;
   return (
     <div className="ov-body">
       <div className="ov-cho">
-        {CONSONANTS.map((c) => (
+        {firsts.map((c) => (
           <button key={c} className={q === c ? 'on' : ''} onClick={() => setQ(q === c ? '' : c)}>
             {c}
           </button>
         ))}
         {slot.kind === 'ally' && mySeat !== slot.i && (
           <button className="wide" onClick={onSeat}>
-            여기가 내 자리
+            {t('여기가 내 자리', 'This is my seat')}
           </button>
         )}
+        {friends.map((f) => (
+          <button key={f.tag} className="wide" onClick={() => onFriend(f.tag)}>
+            {t(`여기는 ${f.name || `#${f.tag}`}`, `This is ${f.name || `#${f.tag}`}`)}
+          </button>
+        ))}
       </div>
       <div className="ov-grid">
         {list.map((b) => (
           <button key={b.key} onClick={() => onPick(b.key)}>
             <Avatar k={b.key} size={46} />
-            <span>{b.ko}</span>
+            <span>{name(b.key)}</span>
           </button>
         ))}
       </div>
@@ -394,8 +439,8 @@ function Kit({ all, keys, mine }: { all: LoadoutAdvice[]; keys: string[]; mine: 
     return (
       <div className="ov-item">
         <span>{gear || !o ? title : o.label}</span>
-        <b>{none ? '없음' : gear ? o.label : o.name}</b>
-        <i>{none ? (o ? `얻는다면 ${gear ? o.label : o.name}` : '') : (o.why[0] ?? '')}</i>
+        <b>{none ? t('없음', 'None') : gear ? o.label : gameName(o.name)}</b>
+        <i>{none ? (o ? t(`얻는다면 ${gear ? o.label : gameName(o.name)}`, `Get ${gear ? o.label : gameName(o.name)} first`) : '') : (o.why[0] ?? '')}</i>
       </div>
     );
   };
@@ -411,10 +456,10 @@ function Kit({ all, keys, mine }: { all: LoadoutAdvice[]; keys: string[]; mine: 
       </div>
       {a && (
         <>
-          {item('스타파워', a.sp[0])}
-          {item('가젯', a.gadget[0])}
-          {item('기어', a.gears[0], true)}
-          {item('기어', a.gears[1], true)}
+          {item(t('스타파워', 'Star power'), a.sp[0])}
+          {item(t('가젯', 'Gadget'), a.gadget[0])}
+          {item(t('기어', 'Gear'), a.gears[0], true)}
+          {item(t('기어', 'Gear'), a.gears[1], true)}
           {a.notes.slice(0, 2).map((n) => (
             <p key={n} className="ov-note">
               {n}

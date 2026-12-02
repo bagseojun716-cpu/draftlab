@@ -44,7 +44,8 @@ object Web {
                 if (r.url.host != HOST) return null
                 return when (val path = r.url.path.orEmpty()) {
                     "/__frame" -> frame()?.let { ok("image/jpeg", ByteArrayInputStream(it)) } ?: error(404)
-                    "/__player" -> player(r.url.getQueryParameter("tag").orEmpty(), apiKey())
+                    "/__player" -> player(r.url.getQueryParameter("tag").orEmpty(), apiKey(), "")
+                    "/__battlelog" -> player(r.url.getQueryParameter("tag").orEmpty(), apiKey(), "/battlelog")
                     "/__site" -> site(r.url.getQueryParameter("url").orEmpty())
                     else -> asset(view.context, path.trimStart('/').ifEmpty { "index.html" })
                 }
@@ -77,14 +78,14 @@ object Web {
     private val TAG = Regex("[0289PYLQGRJCUV]{3,15}")
 
     /**
-     * One player's collection from the official API. Keys only work from registered addresses and a phone's
+     * One player's collection (or battle log) from the official API. Keys only work from registered addresses and a phone's
      * address changes, so the request goes through RoyaleAPI's proxy, as the app tells the player.
      */
-    private fun player(tag: String, key: String?): WebResourceResponse = try {
+    private fun player(tag: String, key: String?, part: String): WebResourceResponse = try {
         if (!TAG.matches(tag)) error(400)
         else if (key.isNullOrEmpty()) error(401)
         else {
-            val c = URL("https://bsproxy.royaleapi.dev/v1/players/%23$tag").openConnection() as HttpURLConnection
+            val c = URL("https://bsproxy.royaleapi.dev/v1/players/%23$tag$part").openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = 8000
             c.readTimeout = 12000

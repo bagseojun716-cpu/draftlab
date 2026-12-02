@@ -132,7 +132,7 @@ export interface MetaSources {
   weights: Record<ScorePart, number>;
   mix: { someone: number; sites: number; own: number };
   someone: { channel: string; checked: string; videos: { id: string; date: string; about: string }[]; tiers: number; loadouts: number };
-  sites: { running: boolean; message: string; errors: string[]; sources: { source: string; label: string; url: string; t: number | null; n: number }[] };
+  sites: { running: boolean; message: string; errors: string[]; sources: { source: string; label: string; url: string; t: number | null; n: number; games?: number }[] };
 }
 
 export interface DraftAnalysis {

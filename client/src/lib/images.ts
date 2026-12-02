@@ -1,4 +1,5 @@
 /** Brawler art: from the PC server when there is one, otherwise straight from Brawlify's public CDN. */
+import { t } from '../../../shared/i18n.ts';
 import { STANDALONE } from './mode.ts';
 
 const CDN = 'https://cdn.brawlify.com/brawlers';
@@ -16,7 +17,7 @@ async function picture(url: string): Promise<Blob> {
   const copy = r.clone();
   const blob = await r.blob();
   // Only keep real images: an error page must never be cached as art.
-  if (!blob.type.startsWith('image/')) throw new Error(`${url} 그림이 아님`);
+  if (!blob.type.startsWith('image/')) throw new Error(t(`${url} 그림이 아님`, `${url} is not a picture`));
   if (STANDALONE && !hit) await caches.open(STORE).then((c) => c.put(url, copy)).catch(() => {});
   return blob;
 }
@@ -31,8 +32,11 @@ export async function loadArt(url: string): Promise<ImageBitmap> {
   const img = new Image();
   await new Promise<void>((ok, bad) => {
     img.onload = () => ok();
-    img.onerror = () => bad(new Error('그림을 읽지 못함'));
+    img.onerror = () => bad(new Error(t('그림을 읽지 못함', 'Could not read the picture')));
     img.src = url;
   });
   return createImageBitmap(img);
 }
+
+/** The game's profile picture of a player, only shown. */
+export const profileIconUrl = (id: number) => `https://cdn.brawlify.com/profile-icons/regular/${id}.png`;

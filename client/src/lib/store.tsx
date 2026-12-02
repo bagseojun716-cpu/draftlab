@@ -1,18 +1,22 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { brawlerName, gameName, getLang, t } from '../../../shared/i18n.ts';
 import type { Brawler, MapInfo, Role } from '../../../shared/types.ts';
 import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { api } from './api.ts';
 import { loadInventory, saveInventory } from './collection.ts';
+import { STANDALONE } from './mode.ts';
+import { native } from './native.ts';
+import { friendsOn, loadParty, mergeMates, type Party, saveParty, setFriendInv } from './party.ts';
 
 export const ROLE_LABEL: Record<Role, string> = {
-  tank: '탱커',
-  assassin: '암살자',
-  damage: '딜러',
-  marksman: '저격수',
-  thrower: '투척',
-  support: '서포터',
-  controller: '컨트롤러',
-  unknown: '미분류',
+  tank: t('탱커', 'Tank'),
+  assassin: t('암살자', 'Assassin'),
+  damage: t('딜러', 'Damage'),
+  marksman: t('저격수', 'Marksman'),
+  thrower: t('투척', 'Thrower'),
+  support: t('서포터', 'Support'),
+  controller: t('컨트롤러', 'Controller'),
+  unknown: t('미분류', 'Unsorted'),
 };
 
 interface Ctx {
@@ -28,6 +32,13 @@ interface Ctx {
   reload: () => Promise<void>;
   name: (key: string) => string;
   modeName: (mode: string | null | undefined) => string;
+  /** A map's name in the chosen language (Korean once the app has learned it). */
+  mapName: (map: string | null | undefined) => string;
+  /** Friends found in the battle log and who of them is in the party now. */
+  party: Party;
+  setParty: (p: Party) => void;
+  /** Reads the battle log again (at most every few minutes unless forced) and the collections of friends in the party. */
+  refreshParty: (force?: boolean) => Promise<string>;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -61,10 +72,57 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [reload]);
 
+  // Korean map names arrive while the app runs; drawing again shows them.
+  const [names, setNames] = useState(0);
+  useEffect(() => {
+    const on = () => setNames((n) => n + 1);
+    window.addEventListener('draftlab:names', on);
+    return () => window.removeEventListener('draftlab:names', on);
+  }, []);
+
   const [inventory, setInventoryState] = useState<Inventory | null>(loadInventory);
+  const [party, setPartyState] = useState<Party>(loadParty);
+  const setParty = useCallback((p: Party) => {
+    saveParty(p);
+    setPartyState(p);
+  }, []);
+  const myTag = inventory?.tag ?? '';
+  const refreshParty = useCallback(
+    async (force = false) => {
+      if (!myTag) return t('먼저 내 계정을 불러와 주세요.', 'Load your own account first.');
+      if (STANDALONE && !native()) return t('친구 찾기는 앱에서만 돼요.', 'Finding friends only works in the app.');
+      let p = loadParty();
+      try {
+        if (force || Date.now() - p.t > 5 * 60_000) {
+          p = mergeMates(p, await api.mates(myTag));
+          setParty(p);
+        }
+        // A friend's collection is read when they join the party, and again after a day.
+        for (const f of friendsOn(p)) {
+          if (f.inv && Date.now() - f.inv.t < 24 * 3600_000 && !force) continue;
+          p = setFriendInv(loadParty(), f.tag, await api.player(f.tag));
+          setParty(p);
+        }
+        return '';
+      } catch (e) {
+        return (e as Error).message;
+      }
+    },
+    [myTag, setParty],
+  );
+  // Automatic: when the app opens, and every few minutes while it is open.
+  useEffect(() => {
+    if (!myTag) return;
+    void refreshParty();
+    const id = setInterval(() => !document.hidden && void refreshParty(), 5 * 60_000);
+    return () => clearInterval(id);
+  }, [myTag, refreshParty]);
   // The app's page and the window over the game share one collection.
   useEffect(() => {
-    const on = (e: StorageEvent) => e.key === 'draftlab.inventory' && setInventoryState(loadInventory());
+    const on = (e: StorageEvent) => {
+      if (e.key === 'draftlab.inventory') setInventoryState(loadInventory());
+      if (e.key === 'draftlab.party') setPartyState(loadParty());
+    };
     window.addEventListener('storage', on);
     return () => window.removeEventListener('storage', on);
   }, []);
@@ -87,10 +145,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setInventoryState(i);
       },
       reload,
-      name: (k) => byKey.get(k)?.ko ?? k,
-      modeName: (mode) => (mode ? modes[mode]?.ko ?? mode : '모드 미지정'),
+      name: (k) => brawlerName(byKey.get(k), k),
+      modeName: (mode) => (mode ? (modes[mode]?.[getLang()] ?? mode) : t('모드 미지정', 'No mode')),
+      mapName: (map) => (map ? gameName(map) : t('맵 미지정', 'No map')),
+      party,
+      setParty,
+      refreshParty,
     };
-  }, [roster, maps, modes, mains, inventory, reload]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roster, maps, modes, mains, inventory, reload, names, party, setParty, refreshParty]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

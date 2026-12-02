@@ -82,3 +82,10 @@ export function parseBrawlStatsTiers(html: string, koToKey: Map<string, string>)
   }
   return out;
 }
+
+/** The official Korean name of a ranked map, from the title of its page on brawlstats.org. */
+export function parseMapTitle(html: string): string | null {
+  const m = /<title>\s*브롤스타즈\s+(.+?)\s+추천 브롤러/.exec(html);
+  const name = m?.[1].trim();
+  return name && name.length <= 30 && !/[<>]/.test(name) ? name : null;
+}

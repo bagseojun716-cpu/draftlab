@@ -1,4 +1,5 @@
 /** Shows the phone's H.264 stream on a canvas, decoded in the browser (WebCodecs). */
+import { getLang, t } from '../../../shared/i18n.ts';
 
 export const videoSupported = () => typeof VideoDecoder !== 'undefined';
 
@@ -59,9 +60,9 @@ const hex = (n: number) => n.toString(16).padStart(2, '0');
  * Resolves 'unsupported' when this PC or browser cannot do it, so the caller can use screenshots.
  */
 export async function playPhone(canvas: HTMLCanvasElement, signal: AbortSignal, onFrame: () => void): Promise<'ended' | 'unsupported'> {
-  const res = await fetch('/api/phone/stream', { headers: { 'X-DraftLab': '1' }, signal });
+  const res = await fetch('/api/phone/stream', { headers: { 'X-DraftLab': '1', 'X-Lang': getLang() }, signal });
   if (res.status === 501) return 'unsupported';
-  if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `폰 영상 ${res.status}`);
+  if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? t(`폰 영상 ${res.status}`, `Phone video ${res.status}`));
 
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   let failed: Error | null = null;
@@ -85,7 +86,7 @@ export async function playPhone(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const reader = res.body.getReader();
   const split = new Splitter();
   let codec = '';
-  let t = 0;
+  let clock = 0;
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -97,7 +98,7 @@ export async function playPhone(canvas: HTMLCanvasElement, signal: AbortSignal, 
           const c = `avc1.${hex(split.sps[1])}${hex(split.sps[2])}${hex(split.sps[3])}`;
           if (c !== codec) decoder.configure({ codec: (codec = c), optimizeForLatency: true });
         }
-        if (codec) decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: (t += 1000), data }));
+        if (codec) decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: (clock += 1000), data }));
       });
       if (failed) throw failed;
     }

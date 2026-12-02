@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n.ts';
 import { createHash } from 'node:crypto';
 import { config } from '../config.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
@@ -132,8 +133,8 @@ async function syncBuffies() {
 }
 
 export async function runCollector(): Promise<RunInfo> {
-  if (!config.bsToken) throw new Error('BRAWLSTARS_API_TOKEN이 설정되지 않았습니다.');
-  if (state.running) throw new Error('이미 수집 중입니다.');
+  if (!config.bsToken) throw new Error(t('BRAWLSTARS_API_TOKEN이 설정되지 않았습니다.', 'BRAWLSTARS_API_TOKEN is not set.'));
+  if (state.running) throw new Error(t('이미 수집 중입니다.', 'Already collecting.'));
   state.running = true;
   const run: RunInfo = { started: Date.now(), finished: null, players: 0, newMatches: 0, errors: 0, message: '' };
   const logId = Number(db.prepare('INSERT INTO crawl_log (started) VALUES (?)').run(run.started).lastInsertRowid);
@@ -177,7 +178,7 @@ export async function runCollector(): Promise<RunInfo> {
       } catch (e) {
         run.errors++;
         if (e instanceof BsApiError && (e.status === 403 || e.status === 401)) {
-          throw new Error(`API 인증 실패 (${e.reason || e.status}): 토큰 또는 허용 IP를 확인하세요.`);
+          throw new Error(t(`API 인증 실패 (${e.reason || e.status}): 토큰 또는 허용 IP를 확인하세요.`, `API sign-in failed (${e.reason || e.status}): check the token or the allowed IP.`));
         }
         if (e instanceof BsApiError && e.status === 429) {
           await new Promise((r) => setTimeout(r, 5000));
@@ -186,7 +187,7 @@ export async function runCollector(): Promise<RunInfo> {
       }
     }
     dropDead.run();
-    run.message = `플레이어 ${run.players}명, 새 경기 ${run.newMatches}개`;
+    run.message = t(`플레이어 ${run.players}명, 새 경기 ${run.newMatches}개`, `${run.players} players, ${run.newMatches} new matches`);
   } catch (e) {
     run.message = e instanceof Error ? e.message : String(e);
     run.errors++;

@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react';
 import type { Recommendation, ScorePart } from '../../../shared/types.ts';
 import { useFlip, useRoll } from '../lib/motion.ts';
 import { pct, ROLE_LABEL, useApp } from '../lib/store.tsx';
+import { t } from '../../../shared/i18n.ts';
 import { Art, wordSize } from './Art.tsx';
 import { Avatar } from './Avatar.tsx';
 
 export type RecKind = 'pick' | 'ban' | 'threat';
 export const PARTS: [ScorePart, string][] = [
-  ['enemy', '상대'],
-  ['map', '맵'],
-  ['meta', '메타'],
-  ['synergy', '시너지'],
+  ['enemy', t('상대', 'Enemy')],
+  ['map', t('맵', 'Map')],
+  ['meta', t('메타', 'Meta')],
+  ['synergy', t('시너지', 'Synergy')],
 ];
-const VERB: Record<RecKind, string> = { pick: '이 픽으로 넣기', ban: '밴에 넣기', threat: '상대 픽에 넣기' };
+const VERB: Record<RecKind, string> = { pick: t('이 픽으로 넣기', 'Put in as my pick'), ban: t('밴에 넣기', 'Put in as a ban'), threat: t('상대 픽에 넣기', 'Put in as an enemy pick') };
 
 export function Parts({ rec }: { rec: Recommendation }) {
   return (
@@ -52,21 +53,21 @@ export function Ready({ rec }: { rec: Recommendation }) {
   return (
     <span className="ready">
       <span className="ring" style={{ '--p': rec.ready.percent } as React.CSSProperties} />
-      준비 {rec.ready.percent}%
-      {rec.ready.delta !== 0 && ` (${rec.ready.delta > 0 ? '+' : ''}${rec.ready.delta}점)`}
+      {t(`준비 ${rec.ready.percent}%`, `Ready ${rec.ready.percent}%`)}
+      {rec.ready.delta !== 0 && t(` (${rec.ready.delta > 0 ? '+' : ''}${rec.ready.delta}점)`, ` (${rec.ready.delta > 0 ? '+' : ''}${rec.ready.delta} pts)`)}
     </span>
   );
 }
 
 export function RecList({ kind, recs, onSelect }: { kind: RecKind; recs: Recommendation[]; onSelect: (key: string) => void }) {
-  const { byKey } = useApp();
+  const { byKey, name } = useApp();
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => setOpen(null), [kind]);
   const list = useFlip<HTMLOListElement>(recs.map((r) => r.brawler).join());
   const first = recs[0];
   const score = useRoll(first?.score ?? 0);
-  if (!first) return <p className="muted pad">추천할 브롤러가 없어요.</p>;
-  const ko = byKey.get(first.brawler)?.ko ?? first.brawler;
+  if (!first) return <p className="muted pad">{t('추천할 브롤러가 없어요.', 'No brawler to suggest.')}</p>;
+  const ko = name(first.brawler);
   const word = wordSize(ko, 'min(58vw, 340px)', '104px');
   return (
     <>
@@ -104,11 +105,11 @@ export function RecList({ kind, recs, onSelect }: { kind: RecKind; recs: Recomme
               <button className="rec" aria-expanded={on} onClick={() => setOpen(on ? null : r.brawler)}>
                 <Avatar k={r.brawler} size={54} />
                 <span>
-                  <span className="rec-name">{b?.ko ?? r.brawler}</span>
+                  <span className="rec-name">{name(r.brawler)}</span>
                   <br />
                   <span className="rec-sub">
                     {bad ?? ROLE_LABEL[b?.role ?? 'unknown']}
-                    {kind === 'pick' && r.expectedWin !== undefined ? `, 예상 승률 ${pct(r.expectedWin, 0)}` : `, 승률 ${pct(r.mapWinRate, 0)}`}
+                    {kind === 'pick' && r.expectedWin !== undefined ? t(`, 예상 승률 ${pct(r.expectedWin, 0)}`, `, expected win ${pct(r.expectedWin, 0)}`) : t(`, 승률 ${pct(r.mapWinRate, 0)}`, `, win rate ${pct(r.mapWinRate, 0)}`)}
                   </span>
                 </span>
                 <span className="rec-score">{r.score.toFixed(0)}</span>

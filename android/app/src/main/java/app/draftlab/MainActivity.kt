@@ -14,6 +14,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
 
@@ -24,15 +25,20 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         web = WebView(this)
         web.setBackgroundColor(getColor(R.color.base))
-        Web.setUp(web, { null }, ::apiKey, ::open)
+        // The page may show the last ban/pick screen the window over the game has read.
+        Web.setUp(web, { OverlayService.lastFrame }, ::apiKey, ::open)
         web.addJavascriptInterface(Bridge(), "DraftNative")
-        setContentView(web)
+        // The window is drawn from edge to edge (always so from Android 15). A WebView ignores its own
+        // padding, so it sits in a frame that keeps it clear of the status bar, the cut-out and the navigation bar.
+        val root = FrameLayout(this)
+        root.setBackgroundColor(getColor(R.color.base))
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
         if (Build.VERSION.SDK_INT >= 30) {
-            // Keep clear of the status bar, the camera cut-out and the gesture bar.
-            web.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
+            root.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
                 val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                 v.setPadding(b.left, b.top, b.right, b.bottom)
-                insets
+                WindowInsets.CONSUMED
             }
         }
         web.loadUrl(Web.HOME)
@@ -96,7 +102,7 @@ class MainActivity : Activity() {
         super.onActivityResult(code, result, data)
         if (code != ASK_CAPTURE) return
         if (result != RESULT_OK || data == null) {
-            Toast.makeText(this, R.string.denied, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, Lang.of(this).getString(R.string.denied), Toast.LENGTH_LONG).show()
             return
         }
         startForegroundService(Intent(this, OverlayService::class.java).putExtra(OverlayService.RESULT, result).putExtra(OverlayService.DATA, data))
@@ -110,6 +116,7 @@ class MainActivity : Activity() {
             .put("overlayAllowed", Settings.canDrawOverlays(this@MainActivity))
             .put("running", OverlayService.running)
             .put("hasKey", !apiKey().isNullOrEmpty())
+            .put("frameAt", OverlayService.lastFrameAt)
             .toString()
 
         @JavascriptInterface
@@ -141,6 +148,10 @@ class MainActivity : Activity() {
             val k = key.trim()
             account.edit().apply { if (k.isEmpty()) remove("key") else putString("key", k) }.apply()
         }
+
+        /** The language picked in the page, for the notification and the messages Android shows. */
+        @JavascriptInterface
+        fun setLang(lang: String) = Lang.set(this@MainActivity, lang)
 
         @JavascriptInterface
         fun place(kind: String, w: Int, h: Int, x: Int, y: Int) = Unit

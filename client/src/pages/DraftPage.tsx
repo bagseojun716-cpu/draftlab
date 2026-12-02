@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n.ts';
 import { useEffect, useState } from 'react';
 import type { Side, VisionResult } from '../../../shared/types.ts';
 import { BrawlerPicker } from '../components/BrawlerPicker.tsx';
@@ -14,13 +15,39 @@ import { type Slot, useDraft } from '../lib/useDraft.ts';
 
 const pad = (xs: string[], n: number) => [...xs.slice(0, n), ...Array(Math.max(0, n - xs.length)).fill(null)];
 const TABS: [RecKind, string][] = [
-  ['pick', '픽'],
-  ['ban', '밴'],
-  ['threat', '상대 예상'],
+  ['pick', t('픽', 'Pick')],
+  ['ban', t('밴', 'Ban')],
+  ['threat', t('상대 예상', 'Enemy likely')],
 ];
 
+/** Whose collection the pick advice is for, and a quick way to say which friend picks next. */
+function PartyLine({ d }: { d: ReturnType<typeof useDraft> }) {
+  const next = d.turnSeat;
+  if (next < 0) return null;
+  const o = d.turnOwner;
+  const label = (f: { name: string; tag: string }) => f.name || `#${f.tag}`;
+  return (
+    <div className="party-line small">
+      <span>
+        {o?.who === 'me'
+          ? t('내 브롤러 기준 추천', 'Advice for my brawlers')
+          : o?.who === 'friend'
+            ? o.friend.inv
+              ? t(`${label(o.friend)}님의 브롤러 기준 추천${o.guessed ? ' (추측)' : ''}`, `Advice for ${label(o.friend)}’s brawlers${o.guessed ? ' (guessed)' : ''}`)
+              : t(`${label(o.friend)}님 차례 · 보유 브롤러를 불러오는 중`, `${label(o.friend)}’s turn · loading their brawlers`)
+            : t('다음 픽은 누구인가요?', 'Who picks next?')}
+      </span>
+      {d.partyOn.map((f) => (
+        <button key={f.tag} className={`chip${o?.who === 'friend' && o.friend.tag === f.tag ? ' active' : ''}`} onClick={() => d.setOwner(next, f.tag)}>
+          {label(f)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; visible: boolean }) {
-  const { maps, modes, name } = useApp();
+  const { maps, modes, name, mapName, modeName } = useApp();
   const d = useDraft();
   const { board, analysis, edit, setBoard, banPhase, prep } = d;
   const [active, setActive] = useState<Slot | null>(null);
@@ -60,19 +87,38 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
     if (slot) d.place(key, slot);
   };
 
-  const sheetTitle = !active ? '' : active.kind === 'bans' ? `${active.i < 3 ? '우리' : '상대'} 밴 고르기` : `${active.kind === 'ally' ? '우리' : '상대'} 픽 고르기`;
+  const ours = active ? (active.kind === 'bans' ? active.i < 3 : active.kind === 'ally') : false;
+  const sheetTitle = !active
+    ? ''
+    : active.kind === 'bans'
+      ? ours
+        ? t('우리 밴 고르기', 'Choose our ban')
+        : t('상대 밴 고르기', 'Choose an enemy ban')
+      : ours
+        ? t('우리 픽 고르기', 'Choose our pick')
+        : t('상대 픽 고르기', 'Choose an enemy pick');
   const sheetActions: { label: string; run: () => void }[] = [];
   if (active?.kind === 'ally' && board.mySeat !== active.i)
     sheetActions.push({
-      label: '여기가 내 자리',
+      label: t('여기가 내 자리', 'This is my seat'),
       run: () => {
         edit((b) => ({ ...b, mySeat: active.i }));
         setActive(null);
       },
     });
+  if (active?.kind === 'ally' && board.mySeat !== active.i)
+    for (const f of d.partyOn)
+      if ((board.owners ?? [])[active.i] !== f.tag)
+        sheetActions.push({
+          label: t(`여기는 ${f.name || `#${f.tag}`}`, `This is ${f.name || `#${f.tag}`}`),
+          run: () => {
+            d.setOwner(active.i, f.tag);
+            setActive(null);
+          },
+        });
   if (active && board[active.kind][active.i])
     sheetActions.push({
-      label: '비우기',
+      label: t('비우기', 'Clear'),
       run: () => {
         edit((b) => ({ ...b, [active.kind]: b[active.kind].map((x, i) => (i === active.i ? null : x)) }));
         setActive(null);
@@ -89,7 +135,7 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
 
   const loadout = (
     <ErrorBoundary>
-      <LoadoutPanel map={board.map} mode={board.mode} ally={board.ally} enemy={d.state.enemy} mySeat={board.mySeat} />
+      <LoadoutPanel map={board.map} mode={board.mode} ally={board.ally} enemy={d.state.enemy} mySeat={board.mySeat} owned={d.owned} />
     </ErrorBoundary>
   );
 
@@ -97,11 +143,11 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
     <div className="page">
       {d.undo && (
         <p className="undo small">
-          새 판을 감지해서 보드를 비웠어요.
+          {t('새 판을 감지해서 보드를 비웠어요.', 'A new game was seen, so the board was cleared.')}
           <button className="btn small-btn push" onClick={d.takeBack}>
-            되돌리기
+            {t('되돌리기', 'Undo')}
           </button>
-          <button className="x" aria-label="닫기" onClick={() => d.setUndo(null)}>
+          <button className="x" aria-label={t('닫기', 'Close')} onClick={() => d.setUndo(null)}>
             ×
           </button>
         </p>
@@ -114,19 +160,19 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
             </ErrorBoundary>
           ) : (
             <section>
-              <h1 className="map-title">맵을 골라 주세요</h1>
-              <p className="map-line">밴/픽 화면을 읽으면 자동으로 채워져요</p>
+              <h1 className="map-title">{t('맵을 골라 주세요', 'Choose the map')}</h1>
+              <p className="map-line">{t('밴/픽 화면을 읽으면 자동으로 채워져요', 'It fills in by itself when the ban/pick screen is read')}</p>
             </section>
           )}
-          <Stage board={board} analysis={analysis} wishes={d.wishes} done={d.done} banPhase={banPhase} active={active} onSlot={setActive} />
+          <Stage board={board} analysis={analysis} wishes={d.wishes} done={d.done} banPhase={banPhase} active={active} onSlot={setActive} ownerOf={d.ownerOf} />
           {d.done && (
             <section className="panel record">
-              <span>이번 판은 어땠나요?</span>
+              <span>{t('이번 판은 어땠나요?', 'How did this game go?')}</span>
               <button className="btn small-btn" onClick={() => d.record(true)}>
-                승리
+                {t('승리', 'Won')}
               </button>
               <button className="btn small-btn" onClick={() => d.record(false)}>
-                패배
+                {t('패배', 'Lost')}
               </button>
               {d.recorded && <span className="muted small">{d.recorded}</span>}
             </section>
@@ -134,60 +180,60 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
           <section className="page">
             <div className="tools">
               <button className="btn small-btn" onClick={() => setActive(d.nextSlot())} disabled={!d.nextSlot()}>
-                다음 칸 채우기
+                {t('다음 칸 채우기', 'Fill the next slot')}
               </button>
               <button className="btn small-btn" onClick={() => setManual(!manual)} aria-expanded={manual}>
-                맵·순서 바꾸기
+                {t('맵·순서 바꾸기', 'Change map and order')}
               </button>
               <button className="btn ghost small-btn" onClick={d.reset}>
-                비우기
+                {t('비우기', 'Clear')}
               </button>
             </div>
             {(manual || !board.map) && (
               <div className="panel manual">
                 <select
-                  aria-label="맵"
+                  aria-label={t('맵', 'Map')}
                   value={board.map ?? ''}
                   onChange={(e) => {
                     const m = maps.find((x) => x.name === e.target.value);
                     edit((b) => ({ ...b, map: m?.name ?? null, mode: m?.mode ?? b.mode }));
                   }}
                 >
-                  <option value="">맵 선택</option>
+                  <option value="">{t('맵 선택', 'Choose a map')}</option>
                   {Object.keys(modes)
                     .filter((id) => maps.some((m) => m.mode === id))
                     .map((id) => (
-                      <optgroup key={id} label={modes[id].ko}>
+                      <optgroup key={id} label={modeName(id)}>
                         {maps
                           .filter((m) => m.mode === id)
                           .map((m) => (
                             <option key={m.name} value={m.name}>
-                              {m.name}
-                              {m.games ? ` (${m.games.toLocaleString()}판)` : ''}
+                              {mapName(m.name)}
+                              {m.games ? t(` (${m.games.toLocaleString()}판)`, ` (${m.games.toLocaleString()} games)`) : ''}
                             </option>
                           ))}
                       </optgroup>
                     ))}
-                  {board.map && !maps.some((m) => m.name === board.map) && <option value={board.map}>{board.map}</option>}
+                  {board.map && !maps.some((m) => m.name === board.map) && <option value={board.map}>{mapName(board.map)}</option>}
                 </select>
                 <div className="field">
-                  <span className="label">첫 픽</span>
+                  <span className="label">{t('첫 픽', 'First pick')}</span>
                   <div className="seg">
                     {(['ally', 'enemy'] as Side[]).map((s) => (
                       <button key={s} className={board.firstPick === s ? 'on' : ''} onClick={() => edit((b) => ({ ...b, firstPick: s }))}>
-                        {s === 'ally' ? '우리 팀' : '상대 팀'}
+                        {s === 'ally' ? t('우리 팀', 'Our team') : t('상대 팀', 'Enemy team')}
                       </button>
                     ))}
                   </div>
                 </div>
                 <div className="field">
-                  <span className="label">단계</span>
+                  <span className="label">{t('단계', 'Phase')}</span>
                   <div className="seg">
                     <button className={banPhase ? 'on' : ''} onClick={() => setBoard((b) => ({ ...b, phase: 'ban' }))}>
-                      밴
+                      {t('밴', 'Ban')}
                     </button>
                     <button className={!banPhase ? 'on' : ''} onClick={() => setBoard((b) => ({ ...b, phase: 'pick' }))}>
-                      픽
+                      {t('픽', 'Pick')}
                     </button>
                   </div>
                 </div>
@@ -208,12 +254,16 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
             ))}
           </div>
           {d.err && <p className="error small">{d.err}</p>}
+          {curTab === 'pick' && d.partyOn.length > 0 && <PartyLine d={d} />}
           <ErrorBoundary>
             <RecList kind={curTab} recs={recs} onSelect={onRec} />
           </ErrorBoundary>
           {curTab === 'pick' && analysis && analysis.unowned.length > 0 && (
             <p className="small muted">
-              {analysis.unowned.map((u) => `${name(u.brawler)} ${u.score.toFixed(0)}점`).join(', ')}은 미보유라 뺐어요.
+              {t(
+                `${analysis.unowned.map((u) => `${name(u.brawler)} ${u.score.toFixed(0)}점`).join(', ')}은 미보유라 뺐어요.`,
+                `Left out because you do not own them: ${analysis.unowned.map((u) => `${name(u.brawler)} ${u.score.toFixed(0)} pts`).join(', ')}.`,
+              )}
             </p>
           )}
             </>

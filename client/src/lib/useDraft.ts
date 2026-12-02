@@ -1,9 +1,12 @@
 /** The state of one draft: the board, what the screen says, and the advice for it. */
+import { t } from '../../../shared/i18n.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { turnInfo } from '../../../shared/draftOrder.ts';
 import type { DraftAnalysis, DraftState } from '../../../shared/types.ts';
+import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { api } from './api.ts';
 import { applySnapshot, type Board, byHand, compact, EMPTY, type Kind, looksNew, pickCount, type Snapshot, steps } from './board.ts';
+import { type Friend, friendsOn } from './party.ts';
 import { useApp } from './store.tsx';
 import { sleep } from './ticker.ts';
 
@@ -11,6 +14,8 @@ export interface Slot {
   kind: Kind;
   i: number;
 }
+/** Who plays one of our seats: the player, a friend from the party (perhaps only guessed), or nobody known. */
+export type Owner = { who: 'me' } | { who: 'friend'; friend: Friend; guessed: boolean } | null;
 const BOARD_KEY = 'draftlab.board';
 /** How long live frames must agree before the board is cleared for a new match. */
 const NEW_FRAMES = 3;
@@ -19,7 +24,7 @@ const NEW_MS = 2000;
 const PREP_MS = 25_000;
 
 export function useDraft() {
-  const { maps, mains, inventory } = useApp();
+  const { maps, mains, inventory, party } = useApp();
   const [board, setBoardRaw] = useState<Board>(() => {
     try {
       return { ...EMPTY, ...JSON.parse(localStorage.getItem(BOARD_KEY) ?? '{}') } as Board;
@@ -64,15 +69,50 @@ export function useDraft() {
     [board],
   );
 
-  // Once the player has picked, the remaining advice is for teammates, whose collections are unknown.
-  const mine = board.mySeat !== null && board.ally[board.mySeat] ? null : inventory;
+  // Our seats: the player's, the friends' the player named, and a guess when only one friend is left to place.
+  const on = friendsOn(party);
+  const ownerOf = (i: number): Owner => {
+    if (i === board.mySeat) return { who: 'me' };
+    const owners = board.owners ?? [null, null, null];
+    const named = owners[i] && party.friends.find((f) => f.tag === owners[i]);
+    if (named) return { who: 'friend', friend: named, guessed: false };
+    if (board.mySeat === null) return on.length ? null : { who: 'me' };
+    const free = [0, 1, 2].filter((s) => s !== board.mySeat && !owners[s]);
+    const left = on.filter((f) => !owners.includes(f.tag));
+    if (left.length === 1 && free.includes(i)) return { who: 'friend', friend: left[0], guessed: free.length > 1 };
+    return null;
+  };
+  // The seat the pick advice is for: the player's when it is among the seats picking now, else the next of ours.
+  const nowSteps = steps(board);
+  const pickingNow = nowSteps.list.filter((s) => s.side === 'ally' && !s.key && nowSteps.now.includes(s.n)).map((s) => s.i);
+  const nextAlly =
+    board.mySeat !== null && pickingNow.includes(board.mySeat) ? board.mySeat : (pickingNow[0] ?? nowSteps.list.find((s) => s.side === 'ally' && !s.key)?.i ?? -1);
+  const turnOwner: Owner = nextAlly >= 0 ? ownerOf(nextAlly) : null;
+  const mine = turnOwner?.who === 'me' ? inventory : turnOwner?.who === 'friend' ? turnOwner.friend.inv : null;
+  const owner = turnOwner?.who === 'friend' ? turnOwner.friend.name || `#${turnOwner.friend.tag}` : undefined;
+  // The player's favourite brawlers only count on the player's own turn.
+  const mainsNow = turnOwner?.who === 'friend' ? [] : mains;
+  /** The collection of whoever plays each picked brawler of ours, for the loadout. */
+  const owned = useMemo(() => {
+    const m: Record<string, Inventory> = {};
+    board.ally.forEach((k, i) => {
+      const o = ownerOf(i);
+      // A guess is not enough for a brawler already picked: it may be a stranger's.
+      const inv = o?.who === 'me' ? inventory : o?.who === 'friend' && !o.guessed ? o.friend.inv : null;
+      if (k && inv) m[k] = inv;
+    });
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board.ally, board.owners, board.mySeat, party, inventory]);
+  const setOwner = (i: number, tag: string | null) =>
+    edit((b) => ({ ...b, owners: (b.owners ?? [null, null, null]).map((x, s) => (s === i ? tag : x === tag && tag ? null : x)) }));
 
   // Re-analyse whenever the draft changes.
   useEffect(() => {
     const ac = new AbortController();
-    const t = setTimeout(() => {
+    const wait = setTimeout(() => {
       api
-        .analyze(state, mains, mine, ac.signal)
+        .analyze(state, mainsNow, mine, ac.signal, owner)
         .then((a) => {
           if (ac.signal.aborted) return;
           setAnalysis(a);
@@ -80,16 +120,16 @@ export function useDraft() {
         })
         .catch((e) => {
           if (e?.name === 'AbortError' || ac.signal.aborted) return;
-          setErr(`추천을 다시 불러오는 중… (${e.message})`);
+          setErr(t(`추천을 다시 불러오는 중… (${e.message})`, `Loading the advice again… (${e.message})`));
           // The server may be restarting: ask again until it answers.
           void sleep(2000).then(() => !ac.signal.aborted && setRetry((r) => r + 1));
         });
     }, 120);
     return () => {
-      clearTimeout(t);
+      clearTimeout(wait);
       ac.abort();
     };
-  }, [state, mains, mine, retry]);
+  }, [state, mainsNow, mine, owner, retry]);
 
   const picks = pickCount(board);
   const opened = useRef(true);
@@ -171,10 +211,10 @@ export function useDraft() {
   };
 
   const record = async (won: boolean) => {
-    if (!board.map || !board.mode) return setRecorded('맵을 먼저 골라 주세요.');
+    if (!board.map || !board.mode) return setRecorded(t('맵을 먼저 골라 주세요.', 'Please choose the map first.'));
     try {
       await api.recordMatch({ mode: board.mode, map: board.map, ally: state.ally, enemy: state.enemy, won });
-      setRecorded(won ? '승리로 기록했어요.' : '패배로 기록했어요.');
+      setRecorded(won ? t('승리로 기록했어요.', 'Recorded as a win.') : t('패배로 기록했어요.', 'Recorded as a loss.'));
     } catch (e) {
       setRecorded((e as Error).message);
     }
@@ -183,6 +223,7 @@ export function useDraft() {
   return {
     board, setBoard, edit, state, analysis, err, screen, setScreen, wishes, undo, setUndo, takeBack, recorded, record,
     picks, banPhase, done, order, taken, turn: ti.turn, nextSlot, place, remove, onSnapshot, reset,
+    ownerOf, turnOwner, turnSeat: nextAlly, owned, setOwner, partyOn: on,
     /** The preparation screen has no draft layout: all picks are in, or the draft screen left with one unread. */
     prep: picks === 6 || (picks >= 5 && screen === false),
   };

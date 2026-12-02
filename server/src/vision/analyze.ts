@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import type { Brawler, VisionResult } from '../../../shared/types.ts';
@@ -90,7 +91,7 @@ function matcher(roster: Brawler[]) {
 
 export async function analyzeScreenshot(dataUrl: string): Promise<VisionResult> {
   const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/s.exec(dataUrl);
-  if (!m) throw new Error('이미지 형식이 올바르지 않습니다 (data URL png/jpeg/webp).');
+  if (!m) throw new Error(t('이미지 형식이 올바르지 않습니다 (data URL png/jpeg/webp).', 'The image format is wrong (data URL png/jpeg/webp).'));
   const mediaType = m[1] as 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
   const roster = getRoster();
   const t0 = Date.now();
@@ -113,8 +114,8 @@ export async function analyzeScreenshot(dataUrl: string): Promise<VisionResult> 
     ],
   });
 
-  if (response.stop_reason === 'refusal') throw new Error('모델이 이 이미지 분석을 거절했습니다.');
-  if (response.stop_reason === 'max_tokens') throw new Error('응답이 잘렸습니다. 다시 시도하세요.');
+  if (response.stop_reason === 'refusal') throw new Error(t('모델이 이 이미지 분석을 거절했습니다.', 'The model declined to analyse this image.'));
+  if (response.stop_reason === 'max_tokens') throw new Error(t('응답이 잘렸습니다. 다시 시도하세요.', 'The answer was cut off. Please try again.'));
   const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
   const parsed = Parsed.parse(JSON.parse(text));
 

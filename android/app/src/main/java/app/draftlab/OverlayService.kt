@@ -83,7 +83,7 @@ class OverlayService : Service() {
         try {
             begin(intent.getIntExtra(RESULT, Activity.RESULT_CANCELED), data)
         } catch (e: Exception) {
-            Toast.makeText(this, R.string.failed, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, Lang.of(this).getString(R.string.failed), Toast.LENGTH_LONG).show()
             stopSelf()
         }
         return START_NOT_STICKY
@@ -123,6 +123,9 @@ class OverlayService : Service() {
         holder?.let { runCatching { windows.removeView(it) } }
         web?.destroy()
         frame = null
+        // The screen holds other players' names: nothing of it stays once reading stops.
+        lastFrame = null
+        lastFrameAt = 0L
         onChange?.invoke()
         super.onDestroy()
     }
@@ -194,6 +197,8 @@ class OverlayService : Service() {
                     val out = ByteArrayOutputStream(256 * 1024)
                     bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
                     frame = out.toByteArray()
+                    lastFrame = frame
+                    lastFrameAt = System.currentTimeMillis()
                     if (bmp !== wide) bmp.recycle()
                     wide.recycle()
                 }
@@ -357,6 +362,9 @@ class OverlayService : Service() {
         fun setApiKey(key: String) = Unit
 
         @JavascriptInterface
+        fun setLang(lang: String) = Lang.set(this@OverlayService, lang)
+
+        @JavascriptInterface
         fun frameDone() {
             busySince = 0L
         }
@@ -379,20 +387,25 @@ class OverlayService : Service() {
 
     private fun notification(): Notification {
         val m = getSystemService(NotificationManager::class.java)
-        m.createNotificationChannel(NotificationChannel("run", getString(R.string.channel), NotificationManager.IMPORTANCE_LOW))
+        val text = Lang.of(this)
+        m.createNotificationChannel(NotificationChannel("run", text.getString(R.string.channel), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, OverlayService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "run")
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(getString(R.string.running))
-            .setContentText(getString(R.string.running_text))
+            .setContentTitle(text.getString(R.string.running))
+            .setContentText(text.getString(R.string.running_text))
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), getString(R.string.stop), stop).build())
+            .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), text.getString(R.string.stop), stop).build())
             .build()
     }
 
     companion object {
+        /** The last ban/pick screen read, for the app's own page while reading goes on. Memory only. */
+        @Volatile var lastFrame: ByteArray? = null
+        @Volatile var lastFrameAt = 0L
+
         const val RESULT = "result"
         const val DATA = "data"
         private const val STOP = "stop"

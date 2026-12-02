@@ -4,17 +4,21 @@
  * YouTube's robots.txt forbids automated fetching of feeds and transcripts, so this file is
  * updated by reading the newest videos again, not by a crawler.
  */
+import { t } from '../i18n.ts';
+
 export const SOMEONE_CHECKED = '2026-11-30';
 export const SOMEONE_VIDEOS = [
-  { id: 'p-PPYojeMBo', date: '2026-11-30', about: '경쟁전 대처픽' },
-  { id: 'cG1l6WGXLi4', date: '2026-11-28', about: '미스터 P 강의' },
-  { id: 'd_lkNZtsIuU', date: '2026-11-26', about: '월드 파이널 통계' },
-  { id: 'A3ZnDAvMNoE', date: '2026-11-21', about: '스퀴크 강의' },
-  { id: '0km9JSBa1og', date: '2026-11-19', about: '멜로디 강의' },
-  { id: 'Blbw2avCOts', date: '2026-11-16', about: '56시즌 티어리스트' },
-  { id: '536ADTK5oeo', date: '2026-08-07', about: '세팅 질문 답변' },
-  { id: 'd-_7M5n1iD8', date: '2026-07-31', about: '브롤러 올 세팅' },
+  { id: 'p-PPYojeMBo', date: '2026-11-30', about: '경쟁전 대처픽', en: 'Ranked counter picks' },
+  { id: 'cG1l6WGXLi4', date: '2026-11-28', about: '미스터 P 강의', en: 'Mr. P guide' },
+  { id: 'd_lkNZtsIuU', date: '2026-11-26', about: '월드 파이널 통계', en: 'World Finals statistics' },
+  { id: 'A3ZnDAvMNoE', date: '2026-11-21', about: '스퀴크 강의', en: 'Squeak guide' },
+  { id: '0km9JSBa1og', date: '2026-11-19', about: '멜로디 강의', en: 'Melodie guide' },
+  { id: 'Blbw2avCOts', date: '2026-11-16', about: '56시즌 티어리스트', en: 'Season 56 tier list' },
+  { id: '536ADTK5oeo', date: '2026-08-07', about: '세팅 질문 답변', en: 'Loadout questions answered' },
+  { id: 'd-_7M5n1iD8', date: '2026-07-31', about: '브롤러 올 세팅', en: 'Loadouts for every brawler' },
 ];
+/** The videos with their topic in the chosen language. */
+export const someoneVideos = () => SOMEONE_VIDEOS.map((v) => ({ id: v.id, date: v.date, about: t(v.about, v.en) }));
 
 /** Season 56 tier list chart (2026-11-16), best first inside each tier. Not yet rated: Thunder Frogs, Rey, Ruby. */
 export const SOMEONE_TIERS: Record<number, string[]> = {
@@ -128,23 +132,23 @@ export const SOMEONE_LOADOUT_COUNT = Object.keys(RAW).length;
  * Situational choices the channel explains. `when` names a condition computed from the draft
  * (see engine/loadout.ts); the choice then counts as the channel's recommendation.
  */
-export const SOMEONE_SITUATIONS: { brawler: string; when: string; kind: 'sp' | 'gadget'; pick: 1 | 2; why: string }[] = [
-  { brawler: 'NITA', when: 'mode:heist', kind: 'sp', pick: 2, why: '하이스트' },
-  { brawler: 'DRACO', when: 'mode:heist', kind: 'sp', pick: 1, why: '하이스트' },
-  { brawler: 'EDGAR', when: 'mode:knockout', kind: 'gadget', pick: 2, why: '녹아웃' },
-  { brawler: 'NANI', when: 'mode:heist', kind: 'gadget', pick: 1, why: '하이스트 금고 딜' },
-  { brawler: 'ANGELO', when: 'map:water', kind: 'sp', pick: 2, why: '물이 많은 맵' },
-  { brawler: 'MAX', when: 'enemy:close', kind: 'sp', pick: 2, why: '상대에 근접 브롤러가 많음' },
-  { brawler: 'MAX', when: 'enemy:ranged', kind: 'sp', pick: 1, why: '상대가 원거리 위주' },
-  { brawler: 'MR. P', when: 'enemy:assassin', kind: 'gadget', pick: 1, why: '상대에 암살자가 있음' },
-  { brawler: 'SQUEAK', when: 'enemy:tank', kind: 'sp', pick: 2, why: '상대에 느린 탱커가 있음' },
-  { brawler: 'SQUEAK', when: 'map:open', kind: 'gadget', pick: 1, why: '열린 맵' },
-  { brawler: 'CHESTER', when: 'enemy:close', kind: 'gadget', pick: 2, why: '상대에 근접 브롤러가 많음' },
-  { brawler: 'CHESTER', when: 'enemy:ranged', kind: 'gadget', pick: 1, why: '상대가 원거리 위주' },
-  { brawler: 'FINX', when: 'vs:BOLT', kind: 'gadget', pick: 2, why: '볼트 상대' },
-  { brawler: 'AMBER', when: 'vs:MELODIE', kind: 'gadget', pick: 2, why: '멜로디 상대' },
-  { brawler: 'AMBER', when: 'vs:NORI', kind: 'gadget', pick: 2, why: '노리 상대' },
-  { brawler: 'EMZ', when: 'vs:HANK', kind: 'gadget', pick: 2, why: '행크 상대' },
+export const SOMEONE_SITUATIONS: { brawler: string; when: string; kind: 'sp' | 'gadget'; pick: 1 | 2; why: string; en: string }[] = [
+  { brawler: 'NITA', when: 'mode:heist', kind: 'sp', pick: 2, why: '하이스트', en: 'Heist' },
+  { brawler: 'DRACO', when: 'mode:heist', kind: 'sp', pick: 1, why: '하이스트', en: 'Heist' },
+  { brawler: 'EDGAR', when: 'mode:knockout', kind: 'gadget', pick: 2, why: '녹아웃', en: 'Knockout' },
+  { brawler: 'NANI', when: 'mode:heist', kind: 'gadget', pick: 1, why: '하이스트 금고 딜', en: 'Heist safe damage' },
+  { brawler: 'ANGELO', when: 'map:water', kind: 'sp', pick: 2, why: '물이 많은 맵', en: 'map with much water' },
+  { brawler: 'MAX', when: 'enemy:close', kind: 'sp', pick: 2, why: '상대에 근접 브롤러가 많음', en: 'many close-range enemies' },
+  { brawler: 'MAX', when: 'enemy:ranged', kind: 'sp', pick: 1, why: '상대가 원거리 위주', en: 'mostly long-range enemies' },
+  { brawler: 'MR. P', when: 'enemy:assassin', kind: 'gadget', pick: 1, why: '상대에 암살자가 있음', en: 'an assassin on the enemy team' },
+  { brawler: 'SQUEAK', when: 'enemy:tank', kind: 'sp', pick: 2, why: '상대에 느린 탱커가 있음', en: 'a slow tank on the enemy team' },
+  { brawler: 'SQUEAK', when: 'map:open', kind: 'gadget', pick: 1, why: '열린 맵', en: 'open map' },
+  { brawler: 'CHESTER', when: 'enemy:close', kind: 'gadget', pick: 2, why: '상대에 근접 브롤러가 많음', en: 'many close-range enemies' },
+  { brawler: 'CHESTER', when: 'enemy:ranged', kind: 'gadget', pick: 1, why: '상대가 원거리 위주', en: 'mostly long-range enemies' },
+  { brawler: 'FINX', when: 'vs:BOLT', kind: 'gadget', pick: 2, why: '볼트 상대', en: 'against Bolt' },
+  { brawler: 'AMBER', when: 'vs:MELODIE', kind: 'gadget', pick: 2, why: '멜로디 상대', en: 'against Melodie' },
+  { brawler: 'AMBER', when: 'vs:NORI', kind: 'gadget', pick: 2, why: '노리 상대', en: 'against Nori' },
+  { brawler: 'EMZ', when: 'vs:HANK', kind: 'gadget', pick: 2, why: '행크 상대', en: 'against Hank' },
 ];
 /** Star power + gadget pairs the channel advises against. */
 export const SOMEONE_AVOID: { brawler: string; sp: 1 | 2; gadget: 1 | 2 }[] = [{ brawler: 'SQUEAK', sp: 2, gadget: 1 }];

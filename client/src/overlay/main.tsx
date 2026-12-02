@@ -1,3 +1,4 @@
+import '../lib/lang.ts';
 import '@fontsource/black-han-sans';
 import '@fontsource/ibm-plex-sans-kr/400.css';
 import '@fontsource/ibm-plex-sans-kr/600.css';

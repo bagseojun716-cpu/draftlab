@@ -14,6 +14,7 @@
  * from the default portrait are taught by the user.
  * Map names are read in mapTitle.ts, pick numbers in pickOrder.ts.
  */
+import { t } from '../../../shared/i18n.ts';
 import type { Brawler, Side } from '../../../shared/types.ts';
 import { buildEmoji, type EmojiTemplate, rankEmoji, WIN } from './emojiMatch.ts';
 import { emojiUrl, loadArt, portraitUrl } from './images.ts';
@@ -27,10 +28,10 @@ export interface SlotDef {
   label: string;
 }
 export const SLOTS: SlotDef[] = [
-  ...[0, 1, 2].map((i) => ({ id: `bans-${i}`, kind: 'bans' as const, i, label: `우리 밴 ${i + 1}` })),
-  ...[3, 4, 5].map((i) => ({ id: `bans-${i}`, kind: 'bans' as const, i, label: `상대 밴 ${i - 2}` })),
-  ...[0, 1, 2].map((i) => ({ id: `ally-${i}`, kind: 'ally' as const, i, label: `우리 ${i + 1}` })),
-  ...[0, 1, 2].map((i) => ({ id: `enemy-${i}`, kind: 'enemy' as const, i, label: `상대 ${i + 1}` })),
+  ...[0, 1, 2].map((i) => ({ id: `bans-${i}`, kind: 'bans' as const, i, label: t(`우리 밴 ${i + 1}`, `Our ban ${i + 1}`) })),
+  ...[3, 4, 5].map((i) => ({ id: `bans-${i}`, kind: 'bans' as const, i, label: t(`상대 밴 ${i - 2}`, `Enemy ban ${i - 2}`) })),
+  ...[0, 1, 2].map((i) => ({ id: `ally-${i}`, kind: 'ally' as const, i, label: t(`우리 ${i + 1}`, `Ours ${i + 1}`) })),
+  ...[0, 1, 2].map((i) => ({ id: `enemy-${i}`, kind: 'enemy' as const, i, label: t(`상대 ${i + 1}`, `Enemy ${i + 1}`) })),
 ];
 const isBan = (s: SlotDef) => s.kind === 'bans';
 
@@ -327,7 +328,7 @@ export class Recognizer {
           }
         }),
     );
-    for (const t of taught) await r.addTaught(t);
+    for (const one of taught) await r.addTaught(one);
     return r;
   }
 

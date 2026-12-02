@@ -1,3 +1,4 @@
+import './lib/lang.ts';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/black-han-sans';

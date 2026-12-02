@@ -1,4 +1,5 @@
-// Draws the icon (a white sight with a purple gem in it, on black) and writes every file that uses it.
+// Draws the icon (a white sight with a purple gem in it, on black; an upright on the left joins the top and
+// bottom ticks, so the sight also reads as a D) and writes every file that uses it.
 // The shapes are lit softly from the upper left, so they have light and shade without any drop shadow.
 // node design/make-icon.mjs            write the icons of the web page and of the Android app
 // node design/make-icon.mjs out.png    write only a 1024 px picture, to look at
@@ -11,9 +12,14 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BLACK = [0, 0, 0];
 
 // The mark, with its outermost point at 1. y grows downwards, as in the picture.
-const RING = [0.535, 0.785]; // inner and outer radius
-const TICK = { from: 0.6, to: 1, half: 0.13, round: 0.115 };
-const GEM = { w: 0.405, h: 0.45 };
+const RING = [0.5, 0.8]; // inner and outer radius
+const TICK = { from: 0.6, to: 1, half: 0.15, round: 0.13 };
+const GEM = { w: 0.37, h: 0.41 };
+/** The upright of the D, on the left, as tall as the ring; its top and bottom flow into the ring where the top and
+ * bottom ticks stand, so a line runs from the top tick round to the bottom tick (it takes the left tick's place). */
+const STEM = { x0: -0.86, x1: -0.56, round: 0.14 };
+/** The D reaches further left than the right tick reaches right: shifted so the whole mark stays centred. */
+const OX = (STEM.x0 + TICK.to) / 2;
 
 const smax = (a, b, k = 0.03) => {
   const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (a - b)) / k));
@@ -26,17 +32,23 @@ function boxIn(x, y, cx, cy, hx, hy, r) {
   const out = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   return -out;
 }
-function sight(x, y) {
+function sight(px, y) {
+  const x = px + OX;
   const ring = (RING[1] - RING[0]) / 2 - Math.abs(Math.hypot(x, y) - (RING[0] + RING[1]) / 2);
   const { from, to, half, round } = TICK;
   const c = (from + to) / 2;
   const h = (to - from) / 2;
-  const a = Math.abs(x);
   const b = Math.abs(y);
-  // joined softly, so the ticks grow out of the ring without a seam
-  return smax(smax(ring, boxIn(a, b, c, 0, h, half, round)), boxIn(a, b, 0, c, half, h, round));
+  const right = boxIn(x, y, c, 0, h, half, round);
+  const upDown = boxIn(x, b, 0, c, half, h, round);
+  // The D's left part as one frame: a rounded box from the upright to the middle, with the opening cut out,
+  // so its edges run straight into the ring without bumps.
+  const outer = boxIn(x, y, STEM.x0 / 2, 0, -STEM.x0 / 2, RING[1], STEM.round);
+  const opening = boxIn(x, y, (STEM.x1 + 0.5) / 2, 0, (0.5 - STEM.x1) / 2, RING[1] - 2 * half, 0.1);
+  const frame = Math.min(outer, -opening);
+  return smax(smax(smax(ring, right), upDown), frame, 0.03);
 }
-const gem = (x, y) => (1 - Math.abs(x) / GEM.w - Math.abs(y) / GEM.h) / Math.hypot(1 / GEM.w, 1 / GEM.h);
+const gem = (px, y) => (1 - Math.abs(px + OX) / GEM.w - Math.abs(y) / GEM.h) / Math.hypot(1 / GEM.w, 1 / GEM.h);
 
 // ---- relief: how high the surface stands at a point inside a shape
 /** The sight is a soft rounded bar. */
@@ -142,21 +154,27 @@ function png(px, size, back, flat = false) {
 // ---- one-colour outlines for the themed icon and the notification (these cannot have shading)
 const f = (x) => String(Math.round(x * 100) / 100);
 function paths(s) {
-  const c = 54;
-  const circle = (r) => `M${f(c - r)},${c} A${f(r)},${f(r)} 0 1 1 ${f(c + r)},${c} A${f(r)},${f(r)} 0 1 1 ${f(c - r)},${c} Z`;
+  const cy = 54;
+  const cx = 54 - OX * s;
+  const X = (k) => cx + k * s;
+  const Y = (k) => cy + k * s;
+  const circle = (r) => `M${f(cx - r)},${cy} A${f(r)},${f(r)} 0 1 1 ${f(cx + r)},${cy} A${f(r)},${f(r)} 0 1 1 ${f(cx - r)},${cy} Z`;
   const box = (x0, y0, x1, y1, r) =>
     `M${f(x0 + r)},${f(y0)} L${f(x1 - r)},${f(y0)} Q${f(x1)},${f(y0)} ${f(x1)},${f(y0 + r)} L${f(x1)},${f(y1 - r)} Q${f(x1)},${f(y1)} ${f(x1 - r)},${f(y1)} L${f(x0 + r)},${f(y1)} Q${f(x0)},${f(y1)} ${f(x0)},${f(y1 - r)} L${f(x0)},${f(y0 + r)} Q${f(x0)},${f(y0)} ${f(x0 + r)},${f(y0)} Z`;
+  const rect = (x0, y0, x1, y1, r) => box(X(x0), Y(y0), X(x1), Y(y1), r * s);
   const { from, to, half, round } = TICK;
-  const t = [
-    [from, -half, to, half],
-    [-to, -half, -from, half],
-    [-half, from, half, to],
-    [-half, -to, half, -from],
-  ].map((b) => box(...b.map((k) => c + k * s), round * s));
+  const parts = [
+    rect(from, -half, to, half, round),
+    rect(-half, from, half, to, round),
+    rect(-half, -to, half, -from, round),
+    rect(STEM.x0, -RING[1], STEM.x1, RING[1], STEM.round),
+    rect(STEM.x0, -RING[1], 0, -RING[1] + 2 * half, round),
+    rect(STEM.x0, RING[1] - 2 * half, 0, RING[1], round),
+  ];
   return {
     ring: `${circle(RING[1] * s)} ${circle(RING[0] * s)}`,
-    ticks: t.join(' '),
-    gem: `M${c},${f(c - GEM.h * s)} L${f(c + GEM.w * s)},${c} L${c},${f(c + GEM.h * s)} L${f(c - GEM.w * s)},${c} Z`,
+    ticks: parts.join(' '),
+    gem: `M${f(cx)},${f(cy - GEM.h * s)} L${f(cx + GEM.w * s)},${cy} L${f(cx)},${f(cy + GEM.h * s)} L${f(cx - GEM.w * s)},${cy} Z`,
   };
 }
 const vector = (s, dp, note) => {

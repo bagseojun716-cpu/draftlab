@@ -2,6 +2,7 @@
  * The statistics as one JSON file, for the web page and the phone app that run without a server.
  * It holds totals only (games and wins per brawler, map and pair): no matches, no players.
  */
+import type { ProStats } from '../meta/pro.ts';
 import type { Brawler, Role } from '../types.ts';
 import type { Abilities } from './facts.ts';
 import type { Calibration } from './service.ts';
@@ -18,6 +19,8 @@ export interface Bundle {
   abilities: Record<string, string[][]>;
   /** Brawlers that have buffies; missing in older files. */
   buffies?: string[];
+  /** Picks and bans at top-tier tournaments (Liquipedia, CC-BY-SA 3.0); missing until it has been collected. */
+  pro?: ProStats;
   keys: string[];
   matches: number;
   global: number[];
@@ -46,6 +49,7 @@ export interface BundleInput {
   calibration: Calibration;
   windowDays: number;
   newest: number | null;
+  pro?: ProStats | null;
 }
 
 export function pack(x: BundleInput): Bundle {
@@ -65,6 +69,7 @@ export function pack(x: BundleInput): Bundle {
     maps: x.maps.map((m) => [m.name, m.mode]),
     abilities,
     buffies: x.buffies ?? [],
+    ...(x.pro ? { pro: x.pro } : {}),
     keys,
     matches: x.stats.matches,
     global: flat(keys, x.stats.global),

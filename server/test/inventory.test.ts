@@ -7,6 +7,8 @@ import { cleanTag, type Inventory, parsePlayer, readiness } from '../../shared/e
 import { loadout } from '../../shared/engine/loadout.ts';
 import { MetaModel } from '../../shared/engine/model.ts';
 import { buildStats } from '../../shared/engine/stats.ts';
+import { gameName, setLang } from '../../shared/i18n.ts';
+import { parseMapTitle } from '../../shared/meta/siteParse.ts';
 import type { Brawler } from '../../shared/types.ts';
 
 const AB = { sp: ['SP ONE', 'SP TWO'], gadget: ['G ONE', 'G TWO'], gear: ['SHIELD', 'DAMAGE', 'VISION', 'SPEED'], hyper: ['HYPER'] };
@@ -72,6 +74,26 @@ test('loadout: only owned parts are chosen, and it says what is missing', () => 
   const other = AB.sp.find((x) => x !== want)!;
   const a = loadout(roster, 'COLT', null, null, [], [], inv(api('COLT', { starPowers: [{ name: other }], gadgets: [] })));
   assert.deepEqual([a.sp[0].name, a.sp[0].owned, a.sp[1].owned], [other, true, false]);
-  assert.ok(a.notes.some((n) => n.includes(want)) && a.notes.some((n) => n.includes('가젯가') || n.includes('가젯')), a.notes.join('/'));
+  assert.ok(a.notes.some((n) => n.includes(gameName(want))) && a.notes.some((n) => n.includes('가젯')), a.notes.join('/'));
   assert.ok(a.gears.slice(0, 2).every((g) => g.owned));
+});
+
+test('the chosen language reaches every text the engine writes', () => {
+  try {
+    setLang('en');
+    const a = loadout(roster, 'COLT', null, null, [], [], inv(api('COLT', { starPowers: [], gadgets: [] })));
+    const all = [...a.notes, ...a.sp.map((o) => o.label), ...a.gears.map((g) => g.label), ...a.sp.flatMap((o) => o.why)].join(' ');
+    assert.doesNotMatch(all, /[가-힣]/, all);
+    assert.match(a.notes.join(' '), /No star power yet/);
+    const r = readiness(inv(api('COLT', { power: 7, starPowers: [], gadgets: [] })), 'COLT');
+    assert.doesNotMatch(r.missing.join(' '), /[가-힣]/, r.missing.join(' '));
+    assert.equal(gameName('ICE BLOCK'), 'Ice Block');
+  } finally {
+    setLang('ko');
+  }
+});
+
+test('the Korean name of a map is read from its page title only', () => {
+  assert.equal(parseMapTitle('<title>브롤스타즈 스니키 필드 추천 브롤러 (2026년 12월) — 브롤 볼 맵 티어 | 브롤메타</title>'), '스니키 필드');
+  assert.equal(parseMapTitle('<title>Brawl Stars Sneaky Fields</title>'), null);
 });

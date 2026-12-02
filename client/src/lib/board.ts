@@ -35,6 +35,8 @@ export interface Board {
   ally: (string | null)[];
   enemy: (string | null)[];
   mySeat: number | null;
+  /** Which friend sits in each of our seats, when the player said so (tags; null = not said). */
+  owners: (string | null)[];
   /** What the screen last said, per field: "ally-0", "map", "first", "seat"… */
   read: Record<string, string>;
   /** Screen readings the user has corrected by hand; they are not written again. */
@@ -50,6 +52,7 @@ export const EMPTY: Board = {
   ally: Array(3).fill(null),
   enemy: Array(3).fill(null),
   mySeat: null,
+  owners: [null, null, null],
   read: {},
   rejected: {},
 };

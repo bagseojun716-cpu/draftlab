@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { gearName } from '../../../shared/engine/loadout.ts';
+import { gameName, getLang, t } from '../../../shared/i18n.ts';
 import { cleanTag, type Inventory, type OwnedBrawler, type Readiness, readiness } from '../../../shared/engine/inventory.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { useNative } from '../components/StartCard.tsx';
@@ -11,15 +13,15 @@ import { matchesQuery, useApp } from '../lib/store.tsx';
 type Parts = { sp: string[]; gadget: string[]; gear: string[]; hyper: string[]; buffies: boolean };
 type Filter = 'all' | 'ready' | 'part' | 'none';
 const FILTERS: [Filter, string][] = [
-  ['all', '전체'],
-  ['ready', '준비 완료'],
-  ['part', '빠진 것 있음'],
-  ['none', '미보유'],
+  ['all', t('전체', 'All')],
+  ['ready', t('준비 완료', 'Ready')],
+  ['part', t('빠진 것 있음', 'Something missing')],
+  ['none', t('미보유', 'Not owned')],
 ];
 
 /** The player's own collection: read from the game account, or marked by hand. */
 export function MinePage() {
-  const { roster, inventory, setInventory } = useApp();
+  const { roster, inventory, setInventory, name } = useApp();
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -35,8 +37,8 @@ export function MinePage() {
     () =>
       roster
         .map((b) => ({ b, r: inventory && Object.keys(parts).length ? readiness(inventory, b.key) : null }))
-        .sort((x, y) => (y.r?.percent ?? 0) - (x.r?.percent ?? 0) || x.b.ko.localeCompare(y.b.ko, 'ko')),
-    [roster, inventory, parts],
+        .sort((x, y) => (y.r?.percent ?? 0) - (x.r?.percent ?? 0) || name(x.b.key).localeCompare(name(y.b.key), getLang())),
+    [roster, inventory, parts, name],
   );
   const is = (r: Readiness | null): Filter => (!r?.owned ? 'none' : r.missing.length ? 'part' : 'ready');
   const count = (f: Filter) => rows.filter(({ r }) => is(r) === f).length;
@@ -63,14 +65,12 @@ export function MinePage() {
             <div className="mine-num">
               <b>{Object.keys(inventory.brawlers).length}</b>
               <span>
-                / {roster.length}명 보유
+                {t(`/ ${roster.length}명 보유`, `/ ${roster.length} owned`)}
                 <br />
-                <span className="muted small">
-                  준비 완료 {count('ready')}명, 빠진 것 있음 {count('part')}명
-                </span>
+                <span className="muted small">{t(`준비 완료 ${count('ready')}명, 빠진 것 있음 ${count('part')}명`, `${count('ready')} ready, ${count('part')} with something missing`)}</span>
               </span>
             </div>
-            <input className="search" placeholder="이름이나 초성으로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="search" placeholder={t('이름이나 초성으로 찾기', 'Find by name')} value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="chips">
               {FILTERS.map(([f, label]) => (
                 <button key={f} className={`chip${filter === f ? ' active' : ''}`} onClick={() => setFilter(f)}>
@@ -83,8 +83,8 @@ export function MinePage() {
             {shown.map(({ b, r }) => (
               <button key={b.key} className={`mine-card${r?.owned ? '' : ' none'}`} onClick={() => setOpen(b.key)}>
                 <Avatar k={b.key} size={90} dim={!r?.owned} />
-                <b>{b.ko}</b>
-                <span className="muted small">{!r ? '' : !r.owned ? '미보유' : (r.missing[0] ?? '준비 완료')}</span>
+                <b>{name(b.key)}</b>
+                <span className="muted small">{!r ? '' : !r.owned ? t('미보유', 'Not owned') : (r.missing[0] ?? t('준비 완료', 'Ready'))}</span>
                 {r?.owned && (
                   <span className="meter">
                     <i style={{ width: `${r.percent}%` }} />
@@ -97,11 +97,11 @@ export function MinePage() {
       )}
       {sel && (
         <div className="sheet-back" onMouseDown={(e) => e.target === e.currentTarget && setOpen(null)}>
-          <section className="sheet" role="dialog" aria-label={sel.ko}>
+          <section className="sheet" role="dialog" aria-label={name(sel.key)}>
             <header className="sheet-head">
               <div className="sheet-title">
-                <span>{sel.ko}</span>
-                <button className="x push" aria-label="닫기" onClick={() => setOpen(null)}>
+                <span>{name(sel.key)}</span>
+                <button className="x push" aria-label={t('닫기', 'Close')} onClick={() => setOpen(null)}>
                   ×
                 </button>
               </div>
@@ -115,7 +115,7 @@ export function MinePage() {
 }
 
 function Toggles({ o, p, change }: { o?: OwnedBrawler; p?: Parts; change: (f: (o: OwnedBrawler) => OwnedBrawler | null) => void }) {
-  if (!p) return <p className="pad muted">이 브롤러의 자료가 아직 없어요.</p>;
+  if (!p) return <p className="pad muted">{t('이 브롤러의 자료가 아직 없어요.', 'No data for this brawler yet.')}</p>;
   const toggle = (xs: string[], x: string) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
   const set = (title: string, list: string[], kind: 'sp' | 'gadget' | 'gear') =>
     list.length > 0 && (
@@ -124,7 +124,7 @@ function Toggles({ o, p, change }: { o?: OwnedBrawler; p?: Parts; change: (f: (o
         <div className="row">
           {list.map((x) => (
             <button key={x} className={`chip${o?.[kind].includes(x) ? ' active' : ''}`} onClick={() => change((b) => ({ ...b, [kind]: toggle(b[kind], x) }))}>
-              {x}
+              {kind === 'gear' ? gearName(x) : gameName(x)}
             </button>
           ))}
         </div>
@@ -134,13 +134,13 @@ function Toggles({ o, p, change }: { o?: OwnedBrawler; p?: Parts; change: (f: (o
     <div className="toggles">
       <div className="row">
         <button className={`chip${o ? ' active' : ''}`} onClick={() => change((b) => (o ? null : b))}>
-          {o ? '보유 중' : '미보유'}
+          {o ? t('보유 중', 'Owned') : t('미보유', 'Not owned')}
         </button>
         {o && (
-          <select value={o.power} aria-label="파워 레벨" onChange={(e) => change((b) => ({ ...b, power: Number(e.target.value) }))}>
+          <select value={o.power} aria-label={t('파워 레벨', 'Power level')} onChange={(e) => change((b) => ({ ...b, power: Number(e.target.value) }))}>
             {Array.from({ length: 11 }, (_, i) => 11 - i).map((n) => (
               <option key={n} value={n}>
-                파워 {n}
+                {t(`파워 ${n}`, `Power ${n}`)}
               </option>
             ))}
           </select>
@@ -148,26 +148,26 @@ function Toggles({ o, p, change }: { o?: OwnedBrawler; p?: Parts; change: (f: (o
       </div>
       {o && (
         <>
-          {set('스타파워', p.sp, 'sp')}
-          {set('가젯', p.gadget, 'gadget')}
-          {set('기어', p.gear, 'gear')}
+          {set(t('스타파워', 'Star powers'), p.sp, 'sp')}
+          {set(t('가젯', 'Gadgets'), p.gadget, 'gadget')}
+          {set(t('기어', 'Gears'), p.gear, 'gear')}
           {p.hyper.length > 0 && (
             <div>
-              <h4>하이퍼차지</h4>
+              <h4>{t('하이퍼차지', 'Hypercharge')}</h4>
               <button className={`chip${o.hyper ? ' active' : ''}`} onClick={() => change((b) => ({ ...b, hyper: !b.hyper }))}>
-                {p.hyper[0]}
+                {gameName(p.hyper[0])}
               </button>
             </div>
           )}
           {p.buffies && (
             <div>
-              <h4>버피</h4>
+              <h4>{t('버피', 'Buffies')}</h4>
               <div className="row">
                 {(
                   [
-                    ['gadget', '가젯'],
-                    ['sp', '스타파워'],
-                    ['hyper', '하이퍼차지'],
+                    ['gadget', t('가젯', 'Gadget')],
+                    ['sp', t('스타파워', 'Star power')],
+                    ['hyper', t('하이퍼차지', 'Hypercharge')],
                   ] as const
                 ).map(([k, label]) => (
                   <button key={k} className={`chip${o.buffies[k] ? ' active' : ''}`} onClick={() => change((b) => ({ ...b, buffies: { ...b.buffies, [k]: !b.buffies[k] } }))}>
@@ -184,7 +184,7 @@ function Toggles({ o, p, change }: { o?: OwnedBrawler; p?: Parts; change: (f: (o
 }
 
 /** Reads the collection from the game account, once the tag (and in the app an API key) is known. */
-function Connect() {
+export function Connect() {
   const { roster, inventory, setInventory } = useApp();
   const { st, refresh } = useNative();
   const [tag, setTag] = useState(() => inventory?.tag || loadTag());
@@ -196,8 +196,8 @@ function Connect() {
   const canRead = inApp || !STANDALONE;
 
   const read = async () => {
-    const t = cleanTag(tag);
-    if (!t) return setMsg('태그를 확인해 주세요. 게임 프로필에서 이름 아래에 있는 #으로 시작하는 글자예요.');
+    const clean = cleanTag(tag);
+    if (!clean) return setMsg(t('태그를 확인해 주세요. 게임 프로필에서 이름 아래에 있는 #으로 시작하는 글자예요.', 'Please check the tag: the letters starting with # under your name in the game profile.'));
     setBusy(true);
     setMsg('');
     try {
@@ -206,11 +206,11 @@ function Connect() {
         setKey('');
         refresh();
       }
-      saveTag(t);
-      const inv = await api.player(t);
+      saveTag(clean);
+      const inv = await api.player(clean);
       setInventory(inv);
       setEdit(false);
-      setMsg(`${inv.name}의 브롤러 ${Object.keys(inv.brawlers).length}명을 불러왔어요.`);
+      setMsg(t(`${inv.name}의 브롤러 ${Object.keys(inv.brawlers).length}명을 불러왔어요.`, `Loaded ${Object.keys(inv.brawlers).length} brawlers of ${inv.name}.`));
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -239,15 +239,15 @@ function Connect() {
   if (inventory && !edit)
     return (
       <section className="page">
-        <h1 className="map-title">{inventory.name || '내 브롤러'}</h1>
+        <h1 className="map-title">{inventory.name || t('내 브롤러', 'My brawlers')}</h1>
         <div className="row">
           {inventory.tag && (
             <button className="btn small-btn" disabled={busy} onClick={read}>
-              {busy ? '불러오는 중…' : '다시 불러오기'}
+              {busy ? t('불러오는 중…', 'Loading…') : t('다시 불러오기', 'Load again')}
             </button>
           )}
           <button className="btn ghost small-btn" onClick={() => setEdit(true)}>
-            계정 바꾸기
+            {t('계정 바꾸기', 'Change account')}
           </button>
           <button
             className="btn ghost small-btn"
@@ -257,7 +257,7 @@ function Connect() {
               setMsg('');
             }}
           >
-            지우기
+            {t('지우기', 'Remove')}
           </button>
         </div>
         {msg && <p className="ok-note small">{msg}</p>}
@@ -265,21 +265,29 @@ function Connect() {
     );
   return (
     <section className="page">
-      <h1 className="map-title">내 브롤러</h1>
-      <p className="muted">가진 브롤러와 빠진 스타파워·가젯·기어·하이퍼차지·버피를 픽과 세팅 추천에 반영해요. 정보는 이 기기에만 저장돼요.</p>
+      <h1 className="map-title">{t('내 브롤러', 'My brawlers')}</h1>
+      <p className="muted">
+        {t(
+          '가진 브롤러와 빠진 스타파워·가젯·기어·하이퍼차지·버피를 픽과 세팅 추천에 반영해요. 정보는 이 기기에만 저장돼요.',
+          'The brawlers you own, and the star powers, gadgets, gears, hypercharges and buffies you lack, count in the pick and loadout advice. It is kept on this device only.',
+        )}
+      </p>
       {canRead && (
         <div className="go">
-          <input className="search" placeholder="플레이어 태그 (#으로 시작해요)" value={tag} autoCapitalize="characters" autoComplete="off" onChange={(e) => setTag(e.target.value)} />
+          <input className="search" placeholder={t('플레이어 태그 (#으로 시작해요)', 'Player tag (starts with #)')} value={tag} autoCapitalize="characters" autoComplete="off" onChange={(e) => setTag(e.target.value)} />
           {inApp && !st?.hasKey && (
             <>
-              <input className="search" type="password" placeholder="Brawl Stars API 키" value={key} autoComplete="off" onChange={(e) => setKey(e.target.value)} />
+              <input className="search" type="password" placeholder={t('Brawl Stars API 키', 'Brawl Stars API key')} value={key} autoComplete="off" onChange={(e) => setKey(e.target.value)} />
               <p className="small muted">
-                developer.brawlstars.com에서 허용 IP 45.79.218.79로 만든 키를 넣어 주세요. 키는 이 앱 안에만 보관하고, 조회할 때 RoyaleAPI 중계 서버를 거쳐요.
+                {t(
+                  'developer.brawlstars.com에서 허용 IP 45.79.218.79로 만든 키를 넣어 주세요. 키는 이 앱 안에만 보관하고, 조회할 때 RoyaleAPI 중계 서버를 거쳐요.',
+                  'Enter a key made at developer.brawlstars.com that allows the IP 45.79.218.79. The key stays inside this app, and lookups go through the RoyaleAPI relay.',
+                )}
               </p>
             </>
           )}
           <button className="btn hot" disabled={busy} onClick={read}>
-            {busy ? '불러오는 중…' : '내 브롤러 불러오기'}
+            {busy ? t('불러오는 중…', 'Loading…') : t('내 브롤러 불러오기', 'Load my brawlers')}
           </button>
           {inApp && st?.hasKey && (
             <button
@@ -289,7 +297,7 @@ function Connect() {
                 refresh();
               }}
             >
-              저장한 API 키 지우기
+              {t('저장한 API 키 지우기', 'Forget the saved API key')}
             </button>
           )}
         </div>
@@ -297,15 +305,22 @@ function Connect() {
       {msg && <p className="error small">{msg}</p>}
       <div className="row">
         <button className="btn ghost small-btn" onClick={byHand}>
-          직접 표시하기
+          {t('직접 표시하기', 'Mark them myself')}
         </button>
         {inventory && (
           <button className="btn ghost small-btn" onClick={() => setEdit(false)}>
-            취소
+            {t('취소', 'Cancel')}
           </button>
         )}
       </div>
-      {!canRead && <p className="small muted">웹 브라우저에서는 게임 계정을 읽을 수 없어요. 앱에서는 태그로 바로 불러올 수 있고, 여기서는 직접 표시할 수 있어요.</p>}
+      {!canRead && (
+        <p className="small muted">
+          {t(
+            '웹 브라우저에서는 게임 계정을 읽을 수 없어요. 앱에서는 태그로 바로 불러올 수 있고, 여기서는 직접 표시할 수 있어요.',
+            'A web browser cannot read a game account. The app loads it from the tag; here you can mark your brawlers yourself.',
+          )}
+        </p>
+      )}
     </section>
   );
 }

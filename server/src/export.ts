@@ -9,6 +9,8 @@ import path from 'node:path';
 import { type Bundle, isBundle, mergeStats, pack, unpackAbilities, unpackRoster, unpackStats } from '../../shared/engine/bundle.ts';
 import { calibrate } from '../../shared/engine/service.ts';
 import { buildStats } from '../../shared/engine/stats.ts';
+import { isProStats, proStats } from '../../shared/meta/pro.ts';
+import { readPro } from './collector/proStore.ts';
 import { getAbilities, getBuffies, getMaps, getRoster, getSettings, loadMatches } from './db.ts';
 
 const [out, basePath] = process.argv.slice(2);
@@ -52,6 +54,12 @@ const bundle = pack({
   calibration: calibration.calibrated || !base ? calibration : base.calibration,
   windowDays,
   newest: all.length ? all[all.length - 1].ts : (base?.newest ?? null),
+  // Tournaments: the last six months of what has been collected, else what was published before.
+  pro: (() => {
+    const kept = readPro().games;
+    if (kept.length) return proStats(kept, new Date(Date.now() - 182 * 86400_000).toISOString().slice(0, 10));
+    return isProStats(base?.pro) ? base.pro : null;
+  })(),
 });
 if (!isBundle(bundle)) throw new Error('자료가 모자라 내보내지 않았습니다.');
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
