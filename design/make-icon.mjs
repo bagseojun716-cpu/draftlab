@@ -1,4 +1,5 @@
-// Draws the icon (a sight with a gem in it, flat, three plain colours) and writes every file that uses it.
+// Draws the icon (a white sight with a purple gem in it, on black) and writes every file that uses it.
+// The shapes are lit softly from the upper left, so they have light and shade without any drop shadow.
 // node design/make-icon.mjs            write the icons of the web page and of the Android app
 // node design/make-icon.mjs out.png    write only a 1024 px picture, to look at
 import fs from 'node:fs';
@@ -7,37 +8,105 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BLACK = '#000000';
-const WHITE = '#FFFFFF';
-const PURPLE = '#8554F6';
+const BLACK = [0, 0, 0];
 
-// The mark, with its outermost point at 1.
+// The mark, with its outermost point at 1. y grows downwards, as in the picture.
 const RING = [0.535, 0.785]; // inner and outer radius
-const TICK = { from: 0.6, to: 1, half: 0.13, round: 0.045 };
+const TICK = { from: 0.6, to: 1, half: 0.13, round: 0.115 };
 const GEM = { w: 0.405, h: 0.45 };
 
-const inRound = (x, y, x0, y0, x1, y1, r) => {
-  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
-  const dx = Math.max(x0 + r - x, x - (x1 - r), 0);
-  const dy = Math.max(y0 + r - y, y - (y1 - r), 0);
-  return dx * dx + dy * dy <= r * r;
+const smax = (a, b, k = 0.03) => {
+  const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (a - b)) / k));
+  return b + (a - b) * h + k * h * (1 - h);
 };
-/** The colour at a point of the mark, or null where the background shows. */
-function at(x, y) {
-  if (Math.abs(x) / GEM.w + Math.abs(y) / GEM.h <= 1) return PURPLE;
-  const d = Math.hypot(x, y);
-  if (d >= RING[0] && d <= RING[1]) return WHITE;
+// ---- shapes as distances: positive inside, the distance to the nearest edge
+function boxIn(x, y, cx, cy, hx, hy, r) {
+  const qx = Math.abs(x - cx) - hx + r;
+  const qy = Math.abs(y - cy) - hy + r;
+  const out = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  return -out;
+}
+function sight(x, y) {
+  const ring = (RING[1] - RING[0]) / 2 - Math.abs(Math.hypot(x, y) - (RING[0] + RING[1]) / 2);
+  const { from, to, half, round } = TICK;
+  const c = (from + to) / 2;
+  const h = (to - from) / 2;
   const a = Math.abs(x);
   const b = Math.abs(y);
-  const { from, to, half, round } = TICK;
-  if (inRound(a, b, from, -half, to, half, round) || inRound(a, b, -half, from, half, to, round)) return WHITE;
+  // joined softly, so the ticks grow out of the ring without a seam
+  return smax(smax(ring, boxIn(a, b, c, 0, h, half, round)), boxIn(a, b, 0, c, half, h, round));
+}
+const gem = (x, y) => (1 - Math.abs(x) / GEM.w - Math.abs(y) / GEM.h) / Math.hypot(1 / GEM.w, 1 / GEM.h);
+
+// ---- relief: how high the surface stands at a point inside a shape
+/** The sight is a soft rounded bar. */
+const sightHeight = (d) => {
+  const B = 0.115;
+  const k = 1 - Math.min(d / B, 1);
+  return B * Math.sqrt(1 - k * k) * 0.55;
+};
+/** The gem has a flat table in the middle and four facets around it. */
+const gemHeight = (d) => {
+  const T = 0.1;
+  const s = 0.025; // the facet edges are slightly rounded
+  const h = 0.5 * (d + T - Math.sqrt((d - T) ** 2 + s * s));
+  return h * 0.9;
+};
+
+const LIGHT = (() => {
+  const v = [-0.5, -0.68, 0.72];
+  const l = Math.hypot(...v);
+  return v.map((k) => k / l);
+})();
+const HALF = (() => {
+  const v = [LIGHT[0], LIGHT[1], LIGHT[2] + 1];
+  const l = Math.hypot(...v);
+  return v.map((k) => k / l);
+})();
+const mix = (a, b, t) => a.map((k, i) => k + (b[i] - k) * Math.min(1, Math.max(0, t)));
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+/** How a point of the surface is lit: 1 on a flat face, more where it turns to the light. */
+function light(field, height, x, y) {
+  const e = 0.002;
+  const hx = (height(field(x + e, y)) - height(field(x - e, y))) / (2 * e);
+  const hy = (height(field(x, y + e)) - height(field(x, y - e))) / (2 * e);
+  const l = Math.hypot(hx, hy, 1);
+  const n = [-hx / l, -hy / l, 1 / l];
+  const diffuse = (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / LIGHT[2];
+  const spec = Math.max(0, n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]);
+  return [diffuse, spec];
+}
+// Where the light falls along the whole mark: upper left bright, lower right a little darker.
+const fall = (x, y) => Math.min(1, Math.max(0, (x + y + 1.4) / 2.8));
+
+const W = { top: hex('#FFFFFF'), low: hex('#E6E6EE'), shade: hex('#A6A8B8') };
+const P = { top: hex('#9C74FF'), low: hex('#7646EE'), shade: hex('#4A22B4'), light: hex('#FFFFFF') };
+
+/** The colour at a point of the mark, or null where the background shows. */
+function at(x, y, flat) {
+  const g = gem(x, y);
+  if (g >= 0) {
+    if (flat) return P.top;
+    const [d, s] = light(gem, gemHeight, x, y);
+    let c = mix(P.top, P.low, fall(x, y));
+    c = d < 1 ? mix(P.shade, c, d ** 1.4) : mix(c, P.light, (d - 1) * 0.75);
+    return mix(c, P.light, s ** 70 * 0.85);
+  }
+  const t = sight(x, y);
+  if (t >= 0) {
+    if (flat) return W.top;
+    const [d, s] = light(sight, sightHeight, x, y);
+    let c = mix(W.top, W.low, fall(x, y));
+    c = d < 1 ? mix(W.shade, c, d ** 1.6) : mix(c, W.top, (d - 1) * 1.5);
+    return mix(c, W.top, s ** 50 * 0.6);
+  }
   return null;
 }
 
-const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 /** A square picture; `size` is how far the mark reaches from the middle (1 = the edge). */
-function png(px, size, back) {
-  const n = 8;
+function png(px, size, back, flat = false) {
+  const n = 6;
   const rows = [];
   for (let j = 0; j < px; j++) {
     const row = Buffer.alloc(1 + px * 4);
@@ -46,10 +115,10 @@ function png(px, size, back) {
       let cover = 0;
       for (let v = 0; v < n; v++)
         for (let u = 0; u < n; u++) {
-          const c = at((((i + (u + 0.5) / n) / px) * 2 - 1) / size, (((j + (v + 0.5) / n) / px) * 2 - 1) / size) ?? back;
+          const c = at((((i + (u + 0.5) / n) / px) * 2 - 1) / size, (((j + (v + 0.5) / n) / px) * 2 - 1) / size, flat) ?? back;
           if (!c) continue;
           cover++;
-          rgb(c).forEach((k, q) => (sum[q] += k));
+          c.forEach((k, q) => (sum[q] += k));
         }
       if (cover) row.set([...sum.map((k) => Math.round(k / cover)), Math.round((cover / (n * n)) * 255)], 1 + i * 4);
     }
@@ -70,8 +139,8 @@ function png(px, size, back) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows), { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
+// ---- one-colour outlines for the themed icon and the notification (these cannot have shading)
 const f = (x) => String(Math.round(x * 100) / 100);
-/** The same mark as paths in a 108 x 108 box, `s` from the middle to the outermost point. */
 function paths(s) {
   const c = 54;
   const circle = (r) => `M${f(c - r)},${c} A${f(r)},${f(r)} 0 1 1 ${f(c + r)},${c} A${f(r)},${f(r)} 0 1 1 ${f(c - r)},${c} Z`;
@@ -90,29 +159,29 @@ function paths(s) {
     gem: `M${c},${f(c - GEM.h * s)} L${f(c + GEM.w * s)},${c} L${c},${f(c + GEM.h * s)} L${f(c - GEM.w * s)},${c} Z`,
   };
 }
+const vector = (s, dp, note) => {
+  const q = paths(s);
+  const line = (d, extra = '') => `    <path android:fillColor="#FFFFFF"${extra} android:pathData="${d}" />\n`;
+  return `<?xml version="1.0" encoding="utf-8"?>\n<!-- ${note} Drawn by design/make-icon.mjs. -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="${dp}dp" android:height="${dp}dp" android:viewportWidth="108" android:viewportHeight="108">\n${line(q.ring, ' android:fillType="evenOdd"')}${line(q.ticks)}${line(q.gem)}</vector>\n`;
+};
 
 const out = process.argv[2];
 if (out) {
   fs.writeFileSync(out, png(1024, 0.8, BLACK));
 } else {
-  const put = (name, data) => fs.writeFileSync(path.join(root, name), data);
+  const put = (name, data) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), data);
+  };
   put('client/public/icon-512.png', png(512, 0.8, BLACK));
   put('client/public/icon-192.png', png(192, 0.8, BLACK));
   put('client/public/icon-maskable-512.png', png(512, 0.62, BLACK));
+  put('client/public/favicon-64.png', png(64, 0.86, BLACK));
   put('client/public/emblem.png', png(256, 1, null));
-  const p = paths(43.2);
-  put(
-    'client/public/icon.svg',
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="${BLACK}"/><path d="${p.ring}" fill="${WHITE}" fill-rule="evenodd"/><path d="${p.ticks}" fill="${WHITE}"/><path d="${p.gem}" fill="${PURPLE}"/></svg>\n`,
-  );
-  const vector = (s, dp, note, gem) => {
-    const q = paths(s);
-    const line = (d, color, extra = '') => `    <path android:fillColor="${color}"${extra} android:pathData="${d}" />\n`;
-    return `<?xml version="1.0" encoding="utf-8"?>\n<!-- ${note} -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="${dp}dp" android:height="${dp}dp" android:viewportWidth="108" android:viewportHeight="108">\n${line(q.ring, WHITE, ' android:fillType="evenOdd"')}${line(q.ticks, WHITE)}${line(q.gem, gem)}</vector>\n`;
-  };
   const res = 'android/app/src/main/res/';
-  put(`${res}drawable/ic_emblem.xml`, vector(29, 108, 'The launcher icon: drawn by design/make-icon.mjs.', PURPLE));
-  put(`${res}drawable/ic_mono.xml`, vector(29, 108, 'Flat mark for themed icons.', WHITE));
-  put(`${res}drawable/ic_stat.xml`, vector(50, 24, 'Flat mark for the notification.', WHITE));
-  put(`${res}values/icon.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="icon_base">#FF${BLACK.slice(1)}</color>\n</resources>\n`);
+  // The launcher icon: the black comes from @color/icon_base, this is the mark in the safe zone.
+  put(`${res}drawable-nodpi/ic_emblem.png`, png(432, 29 / 54, null));
+  put(`${res}drawable/ic_mono.xml`, vector(29, 108, 'Flat mark for themed icons.'));
+  put(`${res}drawable/ic_stat.xml`, vector(50, 24, 'Flat mark for the notification.'));
+  put(`${res}values/icon.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="icon_base">#FF000000</color>\n</resources>\n`);
 }
