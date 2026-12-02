@@ -19,8 +19,8 @@ const FILTERS: [Filter, string][] = [
   ['none', t('미보유', 'Not owned')],
 ];
 
-/** The player's own collection: read from the game account, or marked by hand. */
-export function MinePage() {
+/** The player's own brawlers, read from the game account or marked by hand: counts, filters and the grid. */
+export function Collection() {
   const { roster, inventory, setInventory, name } = useApp();
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
@@ -57,8 +57,7 @@ export function MinePage() {
 
   const sel = open ? roster.find((b) => b.key === open) : null;
   return (
-    <div className="page">
-      <Connect />
+    <>
       {inventory && (
         <>
           <section className="page">
@@ -110,7 +109,7 @@ export function MinePage() {
           </section>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -183,8 +182,11 @@ function Toggles({ o, p, change }: { o?: OwnedBrawler; p?: Parts; change: (f: (o
   );
 }
 
-/** Reads the collection from the game account, once the tag (and in the app an API key) is known. */
-export function Connect() {
+/**
+ * Reads the collection from the game account, once the tag (and in the app an API key) is known.
+ * `bare`: inside the profile page, which has its own title.
+ */
+export function Connect({ bare = false }: { bare?: boolean }) {
   const { roster, inventory, setInventory } = useApp();
   const { st, refresh } = useNative();
   const [tag, setTag] = useState(() => inventory?.tag || loadTag());
@@ -239,7 +241,7 @@ export function Connect() {
   if (inventory && !edit)
     return (
       <section className="page">
-        <h1 className="map-title">{inventory.name || t('내 브롤러', 'My brawlers')}</h1>
+        {!bare && <h1 className="map-title">{inventory.name || t('내 브롤러', 'My brawlers')}</h1>}
         <div className="row">
           {inventory.tag && (
             <button className="btn small-btn" disabled={busy} onClick={read}>
@@ -265,7 +267,7 @@ export function Connect() {
     );
   return (
     <section className="page">
-      <h1 className="map-title">{t('내 브롤러', 'My brawlers')}</h1>
+      {!bare && <h1 className="map-title">{t('내 브롤러', 'My brawlers')}</h1>}
       <p className="muted">
         {t(
           '가진 브롤러와 빠진 스타파워·가젯·기어·하이퍼차지·버피를 픽과 세팅 추천에 반영해요. 정보는 이 기기에만 저장돼요.',

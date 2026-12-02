@@ -58,7 +58,7 @@ export function AppDraftPage({ visible }: { visible: boolean }) {
           </span>
         </header>
         <div className="row">
-          <a className={`btn ${inventory ? 'primary' : 'hot'}`} href="#mine">
+          <a className={`btn ${inventory ? 'primary' : 'hot'}`} href="#profile">
             {inventory ? t('내 브롤러 보기', 'See my brawlers') : t('내 브롤러 불러오기', 'Load my brawlers')}
           </a>
           <a className="btn" href="#profile">

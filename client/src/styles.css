@@ -1,17 +1,22 @@
 /*
- * The icon's three colours and nothing else: black, white, purple. Everything is flat, no shadows, no gradients.
- * Purple means us and now: our team, our turn, the one thing to press. Greys are only white over black.
+ * The icon's colours: page #0B0B10, main purple #7C3AED (the logo, main buttons, emphasis, our team) and point
+ * cyan #22D3EE (the one action to take, links, what is selected). White text, greys are white over the page.
+ * Everything is flat, no shadows, no gradients.
  * Art stands in front of big lettering, and a thin outline of the same word runs in front of the art.
  */
 :root {
-  --deep: #000000;
-  --base: #141414;
-  --lift: #262626;
-  --edge: rgb(255 255 255 / 0.16);
+  --deep: #0b0b10;
+  --base: #16161d;
+  --lift: #24242e;
+  --edge: rgb(255 255 255 / 0.15);
   --fog: #ffffff;
-  --fog-2: #a8a8a8;
-  --hot: #8554f6; /* 4.6:1 on black, and white on it */
+  --fog-2: #a6a6b4;
+  /* white on it 5.7:1; as text on the page only large (3.4:1) */
+  --hot: #7c3aed;
   --hot-ink: #ffffff;
+  /* 10:1 on the page; dark text on it */
+  --cta: #22d3ee;
+  --cta-ink: #0b0b10;
   --ally: var(--hot);
   --enemy: var(--fog);
   --display: 'Black Han Sans', 'Malgun Gothic', sans-serif;
@@ -38,7 +43,7 @@ button { cursor: pointer; }
 h1, h2, h3, h4, p, ul, ol { margin: 0; padding: 0; }
 a { color: inherit; text-underline-offset: 3px; }
 img { display: block; }
-:focus-visible { outline: 2px solid var(--fog); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--cta); outline-offset: 3px; }
 code { padding: 1px 5px; border-radius: 5px; background: var(--lift); }
 .muted { color: var(--fog-2); }
 .small { font-size: 13px; }
@@ -117,7 +122,7 @@ h2 { font: 400 26px/1.15 var(--display); }
 }
 .btn:active:not(:disabled) { transform: scale(0.965); }
 .btn:disabled { opacity: 0.45; cursor: default; }
-.btn.primary { background: var(--fog); color: var(--deep); }
+.btn.primary { background: var(--hot); color: var(--hot-ink); }
 /* The one thing to press. */
 .btn.hot {
   min-height: 62px;
@@ -147,7 +152,7 @@ h2 { font: 400 26px/1.15 var(--display); }
 .chip.active { background: var(--fog); color: var(--deep); font-weight: 600; }
 .seg { display: inline-flex; padding: 4px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--edge); }
 .seg button { min-height: 38px; padding: 2px 16px; border: 0; border-radius: 10px; background: transparent; color: var(--fog-2); }
-.seg button.on { background: var(--lift); color: var(--fog); font-weight: 600; }
+.seg button.on { background: var(--cta); color: var(--cta-ink); font-weight: 600; }
 select, input:not([type='checkbox']):not([type='range']) {
   min-height: 46px;
   padding: 6px 14px;
@@ -317,17 +322,17 @@ select option { background: var(--base); }
 .seat-me { position: absolute; right: 10px; top: 10px; padding: 1px 9px; border-radius: 9px; background: var(--fog); color: var(--deep); font-size: 12px; font-weight: 600; }
 .seat.now { box-shadow: inset 0 0 0 2px var(--fog); }
 .seat.now.mine { box-shadow: inset 0 0 0 3px var(--hot); }
-.seat.active { box-shadow: 0 0 0 2px var(--deep), 0 0 0 4px var(--fog); }
+.seat.active { box-shadow: 0 0 0 2px var(--deep), 0 0 0 4px var(--cta); }
 .between { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 4px 2px; }
 .turn { flex: 1; font: 400 20px/1.15 var(--display); }
-.turn.mine { color: var(--hot); }
+.turn.mine { color: var(--cta); }
 .win { text-align: right; }
 .win-num { font: 400 40px/0.9 var(--display); }
 .win small { display: block; font-size: 12px; color: var(--fog-2); }
 .bans { display: flex; align-items: center; gap: 8px; }
 .ban { display: grid; place-items: center; flex: 1; max-width: 54px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 34%; background: var(--base); font-size: 12px; color: var(--fog-2); }
 .ban .avatar { width: 100% !important; height: 100% !important; }
-.ban.active { box-shadow: 0 0 0 2px var(--fog); }
+.ban.active { box-shadow: 0 0 0 2px var(--cta); }
 .ban-gap { width: 14px; }
 .win-parts { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; color: var(--fog-2); }
 .notes { display: grid; gap: 6px; list-style: none; font-size: 14px; }
@@ -344,7 +349,7 @@ select option { background: var(--base); }
 /* ---------- recommendations ---------- */
 .tabs { display: flex; gap: 22px; }
 .tabs button { min-height: 44px; padding: 0; border: 0; background: none; font: 400 24px/1 var(--display); color: rgb(255 255 255 / 0.45); transition: color 0.2s; }
-.tabs button.on { color: var(--fog); }
+.tabs button.on { color: var(--cta); }
 .best {
   position: relative;
   display: grid;
@@ -413,7 +418,7 @@ select option { background: var(--base); }
 .kit > .art { position: absolute; z-index: -1; right: -18px; top: 4px; width: 186px; height: 210px; object-position: right top; }
 .kit-who { display: flex; gap: 8px; margin: 12px 0 70px; }
 .kit-who button { padding: 0; border: 0; border-radius: 34%; background: none; opacity: 0.55; }
-.kit-who button.on { opacity: 1; box-shadow: 0 0 0 2px var(--fog); }
+.kit-who button.on { opacity: 1; box-shadow: 0 0 0 2px var(--cta); }
 .kit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .kit-item { display: grid; align-content: start; gap: 2px; min-height: 92px; padding: 12px 14px; border-radius: 18px; background: var(--deep); }
 .kit-item > span { font-size: 12.5px; color: var(--fog-2); }
@@ -469,7 +474,7 @@ select option { background: var(--base); }
 .strip-cell-wrap { position: relative; }
 .strip-cell { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 3px; border: 0; border-radius: 12px; background: var(--deep); }
 .strip-cell.ok { background: var(--lift); }
-.strip-cell.sel { box-shadow: 0 0 0 2px var(--fog); }
+.strip-cell.sel { box-shadow: 0 0 0 2px var(--cta); }
 .strip-cell img { width: 30px; height: 30px; border-radius: 9px; object-fit: cover; }
 .strip-cell .avatar img { width: 100%; height: 100%; }
 .strip-cell .unknown { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 34%; background: var(--hot); color: var(--hot-ink); font-family: var(--display); }
@@ -582,10 +587,10 @@ select option { background: var(--base); }
 }
 
 /* ---------- profile ---------- */
-.me { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; text-decoration: none; }
-.me.on { box-shadow: 0 0 0 2px var(--deep), 0 0 0 4px var(--hot); }
+
+
 .profile-icon { display: grid; place-items: center; flex: none; border-radius: 30%; object-fit: cover; background: var(--lift); }
-.me .profile-icon { width: 40px; height: 40px; border-radius: 50%; }
+
 .profile-icon.blank { color: var(--fog); font-family: var(--display); line-height: 1; }
 .profile-head { display: flex; align-items: center; gap: 16px; }
 .profile-head p { margin-top: 6px; }
@@ -599,7 +604,7 @@ select option { background: var(--base); }
 .party .panel-head .btn { min-height: 38px; }
 .friends { display: grid; gap: 6px; margin-bottom: 12px; list-style: none; }
 .friends li { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border-radius: 16px; background: var(--deep); }
-.friends li.on { box-shadow: inset 0 0 0 2px var(--hot); }
+.friends li.on { box-shadow: inset 0 0 0 2px var(--cta); }
 .friend-who { display: grid; flex: 1; min-width: 0; }
 .friend-who b, .friend-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .grow { flex: 1; width: auto; min-width: 0; }
@@ -609,9 +614,7 @@ select option { background: var(--base); }
 .seat-me.friend.guess { background: var(--lift); color: var(--fog); }
 
 /* ---------- purple marks on every tab ---------- */
-.dock a.on { background: var(--hot); color: var(--hot-ink); }
 h1.map-title::after { content: ''; display: block; width: 46px; height: 6px; margin-top: 12px; border-radius: 3px; background: var(--hot); }
-.chip.active { background: var(--hot); color: var(--hot-ink); }
 .panel-head h3::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px; background: var(--hot); vertical-align: 0.18em; }
 
 /* ---------- the draft tab in the app ---------- */
@@ -619,8 +622,24 @@ h1.map-title::after { content: ''; display: block; width: 46px; height: 6px; mar
 .live-shot { display: grid; place-items: center; aspect-ratio: 20 / 9; overflow: hidden; border-radius: 16px; background: var(--deep); box-shadow: inset 0 0 0 1px var(--edge); color: var(--fog-2); font-size: 13px; }
 .live-shot img { width: 100%; height: 100%; object-fit: cover; }
 .live-board { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
-.live-map { font: 400 18px/1.1 var(--display); color: var(--hot); }
+.live-map { font: 400 18px/1.1 var(--display); color: var(--cta); }
 .live-team { display: inline-flex; align-items: center; gap: 4px; }
 .live-team b { margin-right: 4px; font-weight: 600; color: var(--fog-2); }
 .live-empty-slot { width: 34px; height: 34px; border-radius: 34%; box-shadow: inset 0 0 0 1px var(--edge); }
 .app-row .row .btn { flex: 1 1 140px; }
+
+/* ---------- five tabs share the width of a phone ---------- */
+.dock { width: min(calc(100vw - 24px), 470px); justify-content: space-between; }
+.dock a { flex: 1 1 0; min-width: 0; padding: 8px 2px 6px; font-size: 11.5px; }
+@media (min-width: 1020px) {
+  .dock { width: auto; }
+  .dock a { flex: none; min-width: 76px; padding: 8px 6px 6px; }
+}
+
+/* ---------- the palette's roles ---------- */
+/* The one action to take: cyan. */
+.btn.hot { background: var(--cta); color: var(--cta-ink); }
+/* What is selected: cyan. */
+.dock a.on, .chip.active { background: var(--cta); color: var(--cta-ink); }
+/* Links in running text: cyan. */
+.sources a, .foot a, .card a:not(.btn), p a:not(.btn) { color: var(--cta); }

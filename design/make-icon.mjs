@@ -1,124 +1,54 @@
-// Draws the icon (a white sight with a purple gem in it, on black; an upright on the left joins the top and
-// bottom ticks, so the sight also reads as a D) and writes every file that uses it.
-// The shapes are lit softly from the upper left, so they have light and shade without any drop shadow.
-// node design/make-icon.mjs            write the icons of the web page and of the Android app
-// node design/make-icon.mjs out.png    write only a 1024 px picture, to look at
+// Draws the DraftLab icon, "speed": a cyan L whose upright and foot are also the D's, with a purple, sharply
+// cut D bowl on top, the whole mark leaning forward. Flat, three colours: page #0B0B10, purple #7C3AED, cyan #22D3EE.
+// The other ideas are in design/dl-ideas.mjs.
+//   node design/make-icon.mjs            write the icons of the web page and of the Android app
+//   node design/make-icon.mjs out.png    only a 1024 px picture, to look at
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BLACK = [0, 0, 0];
-
-// The mark, with its outermost point at 1. y grows downwards, as in the picture.
-const RING = [0.5, 0.8]; // inner and outer radius
-const TICK = { from: 0.6, to: 1, half: 0.15, round: 0.13 };
-const GEM = { w: 0.37, h: 0.41 };
-/** The upright of the D, on the left, as tall as the ring; its top and bottom flow into the ring where the top and
- * bottom ticks stand, so a line runs from the top tick round to the bottom tick (it takes the left tick's place). */
-const STEM = { x0: -0.86, x1: -0.56, round: 0.14 };
-/** The D reaches further left than the right tick reaches right: shifted so the whole mark stays centred. */
-const OX = (STEM.x0 + TICK.to) / 2;
-
-const smax = (a, b, k = 0.03) => {
-  const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (a - b)) / k));
-  return b + (a - b) * h + k * h * (1 - h);
-};
-// ---- shapes as distances: positive inside, the distance to the nearest edge
-function boxIn(x, y, cx, cy, hx, hy, r) {
-  const qx = Math.abs(x - cx) - hx + r;
-  const qy = Math.abs(y - cy) - hy + r;
-  const out = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-  return -out;
-}
-function sight(px, y) {
-  const x = px + OX;
-  const ring = (RING[1] - RING[0]) / 2 - Math.abs(Math.hypot(x, y) - (RING[0] + RING[1]) / 2);
-  const { from, to, half, round } = TICK;
-  const c = (from + to) / 2;
-  const h = (to - from) / 2;
-  const b = Math.abs(y);
-  const right = boxIn(x, y, c, 0, h, half, round);
-  const upDown = boxIn(x, b, 0, c, half, h, round);
-  // The D's left part as one frame: a rounded box from the upright to the middle, with the opening cut out,
-  // so its edges run straight into the ring without bumps.
-  const outer = boxIn(x, y, STEM.x0 / 2, 0, -STEM.x0 / 2, RING[1], STEM.round);
-  const opening = boxIn(x, y, (STEM.x1 + 0.5) / 2, 0, (0.5 - STEM.x1) / 2, RING[1] - 2 * half, 0.1);
-  const frame = Math.min(outer, -opening);
-  return smax(smax(smax(ring, right), upDown), frame, 0.03);
-}
-const gem = (px, y) => (1 - Math.abs(px + OX) / GEM.w - Math.abs(y) / GEM.h) / Math.hypot(1 / GEM.w, 1 / GEM.h);
-
-// ---- relief: how high the surface stands at a point inside a shape
-/** The sight is a soft rounded bar. */
-const sightHeight = (d) => {
-  const B = 0.115;
-  const k = 1 - Math.min(d / B, 1);
-  return B * Math.sqrt(1 - k * k) * 0.55;
-};
-/** The gem has a flat table in the middle and four facets around it. */
-const gemHeight = (d) => {
-  const T = 0.1;
-  const s = 0.025; // the facet edges are slightly rounded
-  const h = 0.5 * (d + T - Math.sqrt((d - T) ** 2 + s * s));
-  return h * 0.9;
-};
-
-const LIGHT = (() => {
-  const v = [-0.5, -0.68, 0.72];
-  const l = Math.hypot(...v);
-  return v.map((k) => k / l);
-})();
-const HALF = (() => {
-  const v = [LIGHT[0], LIGHT[1], LIGHT[2] + 1];
-  const l = Math.hypot(...v);
-  return v.map((k) => k / l);
-})();
-const mix = (a, b, t) => a.map((k, i) => k + (b[i] - k) * Math.min(1, Math.max(0, t)));
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const BG = hex('#0B0B10');
+const PURPLE = hex('#7C3AED');
+const CYAN = hex('#22D3EE');
 
-/** How a point of the surface is lit: 1 on a flat face, more where it turns to the light. */
-function light(field, height, x, y) {
-  const e = 0.002;
-  const hx = (height(field(x + e, y)) - height(field(x - e, y))) / (2 * e);
-  const hy = (height(field(x, y + e)) - height(field(x, y - e))) / (2 * e);
-  const l = Math.hypot(hx, hy, 1);
-  const n = [-hx / l, -hy / l, 1 / l];
-  const diffuse = (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / LIGHT[2];
-  const spec = Math.max(0, n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]);
-  return [diffuse, spec];
-}
-// Where the light falls along the whole mark: upper left bright, lower right a little darker.
-const fall = (x, y) => Math.min(1, Math.max(0, (x + y + 1.4) / 2.8));
+// ---- the mark, drawn in a 100 x 100 box, then leant forward by 14 degrees around its middle
+const LEAN = Math.tan((14 * Math.PI) / 180);
+const lean = ([x, y]) => [x - LEAN * (y - 50), y];
+/** Front first: the cyan L lies over the foot of the purple bowl. */
+const SHAPES = [
+  { color: CYAN, pts: [[20, 16], [34, 16], [34, 68], [90, 68], [84, 82], [20, 82]] },
+  { color: PURPLE, pts: [[34, 16], [60, 16], [82, 34], [82, 64], [64, 82], [48, 82], [48, 70], [58, 70], [70, 59], [70, 39], [56, 28], [34, 28]] },
+].map((s) => ({ ...s, pts: s.pts.map(lean) }));
 
-const W = { top: hex('#FFFFFF'), low: hex('#E6E6EE'), shade: hex('#A6A8B8') };
-const P = { top: hex('#9C74FF'), low: hex('#7646EE'), shade: hex('#4A22B4'), light: hex('#FFFFFF') };
+// Centred on its own bounds, so every size can be placed by how far the mark reaches from the middle.
+const all = SHAPES.flatMap((s) => s.pts);
+const [x0, x1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))];
+const [y0, y1] = [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+const CX = (x0 + x1) / 2;
+const CY = (y0 + y1) / 2;
+const HALF = Math.max(x1 - x0, y1 - y0) / 2;
+/** Corners of the mark as seen from its middle, in units of its own half-size (the outermost point at 1). */
+const norm = SHAPES.map((s) => ({ ...s, pts: s.pts.map(([x, y]) => [(x - CX) / HALF, (y - CY) / HALF]) }));
+/** How far the corners reach from the middle at most, for the round safe zone of Android icons. */
+const REACH = Math.max(...norm.flatMap((s) => s.pts.map(([x, y]) => Math.hypot(x, y))));
 
-/** The colour at a point of the mark, or null where the background shows. */
-function at(x, y, flat) {
-  const g = gem(x, y);
-  if (g >= 0) {
-    if (flat) return P.top;
-    const [d, s] = light(gem, gemHeight, x, y);
-    let c = mix(P.top, P.low, fall(x, y));
-    c = d < 1 ? mix(P.shade, c, d ** 1.4) : mix(c, P.light, (d - 1) * 0.75);
-    return mix(c, P.light, s ** 70 * 0.85);
+function inside(pts, x, y) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
   }
-  const t = sight(x, y);
-  if (t >= 0) {
-    if (flat) return W.top;
-    const [d, s] = light(sight, sightHeight, x, y);
-    let c = mix(W.top, W.low, fall(x, y));
-    c = d < 1 ? mix(W.shade, c, d ** 1.6) : mix(c, W.top, (d - 1) * 1.5);
-    return mix(c, W.top, s ** 50 * 0.6);
-  }
-  return null;
+  return c;
 }
+const at = (x, y) => norm.find((s) => inside(s.pts, x, y))?.color ?? null;
 
 /** A square picture; `size` is how far the mark reaches from the middle (1 = the edge). */
-function png(px, size, back, flat = false) {
-  const n = 6;
+function png(px, size, back) {
+  const n = 5;
   const rows = [];
   for (let j = 0; j < px; j++) {
     const row = Buffer.alloc(1 + px * 4);
@@ -127,7 +57,7 @@ function png(px, size, back, flat = false) {
       let cover = 0;
       for (let v = 0; v < n; v++)
         for (let u = 0; u < n; u++) {
-          const c = at((((i + (u + 0.5) / n) / px) * 2 - 1) / size, (((j + (v + 0.5) / n) / px) * 2 - 1) / size, flat) ?? back;
+          const c = at((((i + (u + 0.5) / n) / px) * 2 - 1) / size, (((j + (v + 0.5) / n) / px) * 2 - 1) / size) ?? back;
           if (!c) continue;
           cover++;
           c.forEach((k, q) => (sum[q] += k));
@@ -151,55 +81,40 @@ function png(px, size, back, flat = false) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows), { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-// ---- one-colour outlines for the themed icon and the notification (these cannot have shading)
 const f = (x) => String(Math.round(x * 100) / 100);
-function paths(s) {
-  const cy = 54;
-  const cx = 54 - OX * s;
-  const X = (k) => cx + k * s;
-  const Y = (k) => cy + k * s;
-  const circle = (r) => `M${f(cx - r)},${cy} A${f(r)},${f(r)} 0 1 1 ${f(cx + r)},${cy} A${f(r)},${f(r)} 0 1 1 ${f(cx - r)},${cy} Z`;
-  const box = (x0, y0, x1, y1, r) =>
-    `M${f(x0 + r)},${f(y0)} L${f(x1 - r)},${f(y0)} Q${f(x1)},${f(y0)} ${f(x1)},${f(y0 + r)} L${f(x1)},${f(y1 - r)} Q${f(x1)},${f(y1)} ${f(x1 - r)},${f(y1)} L${f(x0 + r)},${f(y1)} Q${f(x0)},${f(y1)} ${f(x0)},${f(y1 - r)} L${f(x0)},${f(y0 + r)} Q${f(x0)},${f(y0)} ${f(x0 + r)},${f(y0)} Z`;
-  const rect = (x0, y0, x1, y1, r) => box(X(x0), Y(y0), X(x1), Y(y1), r * s);
-  const { from, to, half, round } = TICK;
-  const parts = [
-    rect(from, -half, to, half, round),
-    rect(-half, from, half, to, round),
-    rect(-half, -to, half, -from, round),
-    rect(STEM.x0, -RING[1], STEM.x1, RING[1], STEM.round),
-    rect(STEM.x0, -RING[1], 0, -RING[1] + 2 * half, round),
-    rect(STEM.x0, RING[1] - 2 * half, 0, RING[1], round),
-  ];
-  return {
-    ring: `${circle(RING[1] * s)} ${circle(RING[0] * s)}`,
-    ticks: parts.join(' '),
-    gem: `M${f(cx)},${f(cy - GEM.h * s)} L${f(cx + GEM.w * s)},${cy} L${f(cx)},${f(cy + GEM.h * s)} L${f(cx - GEM.w * s)},${cy} Z`,
-  };
-}
-const vector = (s, dp, note) => {
-  const q = paths(s);
-  const line = (d, extra = '') => `    <path android:fillColor="#FFFFFF"${extra} android:pathData="${d}" />\n`;
-  return `<?xml version="1.0" encoding="utf-8"?>\n<!-- ${note} Drawn by design/make-icon.mjs. -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="${dp}dp" android:height="${dp}dp" android:viewportWidth="108" android:viewportHeight="108">\n${line(q.ring, ' android:fillType="evenOdd"')}${line(q.ticks)}${line(q.gem)}</vector>\n`;
-};
+const pathOf = (pts, s, c = 54) => `M${pts.map(([x, y]) => `${f(c + x * s)},${f(c + y * s)}`).join(' L')} Z`;
+/** The mark in one colour, for themed launcher icons and the notification: `s` from the middle to the outermost point. */
+const vector = (s, dp, note) =>
+  `<?xml version="1.0" encoding="utf-8"?>\n<!-- ${note} Drawn by design/make-icon.mjs. -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="${dp}dp" android:height="${dp}dp" android:viewportWidth="108" android:viewportHeight="108">\n${norm.map((p) => `    <path android:fillColor="#FFFFFF" android:pathData="${pathOf(p.pts, s)}" />\n`).join('')}</vector>\n`;
+/** The same mark in colour as SVG, for the browser tab. */
+const svg = () =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#0B0B10"/>${[...norm]
+    .reverse()
+    .map((p) => `<path fill="#${p.color.map((k) => k.toString(16).padStart(2, '0')).join('')}" d="${pathOf(p.pts, 38)}"/>`)
+    .join('')}</svg>\n`;
+
+// Inside Android's round safe zone (66 of 108 dp) every corner stays visible.
+const SAFE = 33 / 54 / REACH;
 
 const out = process.argv[2];
 if (out) {
-  fs.writeFileSync(out, png(1024, 0.8, BLACK));
+  fs.writeFileSync(out, png(1024, 0.7, BG));
 } else {
-  const put = (name, data) => {
-    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
-    fs.writeFileSync(path.join(root, name), data);
+  const put = (file, data) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), data);
   };
-  put('client/public/icon-512.png', png(512, 0.8, BLACK));
-  put('client/public/icon-192.png', png(192, 0.8, BLACK));
-  put('client/public/icon-maskable-512.png', png(512, 0.62, BLACK));
-  put('client/public/favicon-64.png', png(64, 0.86, BLACK));
-  put('client/public/emblem.png', png(256, 1, null));
+  put('client/public/icon-512.png', png(512, 0.7, BG));
+  put('client/public/icon-192.png', png(192, 0.7, BG));
+  // A maskable icon may be cut to a circle of 80% of its width.
+  put('client/public/icon-maskable-512.png', png(512, 0.8 / REACH, BG));
+  put('client/public/favicon-64.png', png(64, 0.8, BG));
+  put('client/public/icon.svg', svg());
+  put('client/public/emblem.png', png(256, 0.96, null));
   const res = 'android/app/src/main/res/';
-  // The launcher icon: the black comes from @color/icon_base, this is the mark in the safe zone.
-  put(`${res}drawable-nodpi/ic_emblem.png`, png(432, 29 / 54, null));
-  put(`${res}drawable/ic_mono.xml`, vector(29, 108, 'Flat mark for themed icons.'));
+  // The launcher icon: the page colour comes from @color/icon_base, this is the mark inside the safe zone.
+  put(`${res}drawable-nodpi/ic_emblem.png`, png(432, SAFE, null));
+  put(`${res}drawable/ic_mono.xml`, vector(54 * SAFE, 108, 'Flat mark for themed icons.'));
   put(`${res}drawable/ic_stat.xml`, vector(50, 24, 'Flat mark for the notification.'));
-  put(`${res}values/icon.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="icon_base">#FF000000</color>\n</resources>\n`);
+  put(`${res}values/icon.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="icon_base">#FF0B0B10</color>\n</resources>\n`);
 }

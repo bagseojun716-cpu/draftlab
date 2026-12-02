@@ -2,7 +2,6 @@
 <!-- Flat mark for the notification. Drawn by design/make-icon.mjs. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M10.5,54 A40,40 0 1 1 90.5,54 A40,40 0 1 1 10.5,54 Z M25.5,54 A25,25 0 1 1 75.5,54 A25,25 0 1 1 25.5,54 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M87,46.5 L94,46.5 Q100.5,46.5 100.5,53 L100.5,55 Q100.5,61.5 94,61.5 L87,61.5 Q80.5,61.5 80.5,55 L80.5,53 Q80.5,46.5 87,46.5 Z M49.5,84 L51.5,84 Q58,84 58,90.5 L58,97.5 Q58,104 51.5,104 L49.5,104 Q43,104 43,97.5 L43,90.5 Q43,84 49.5,84 Z M49.5,4 L51.5,4 Q58,4 58,10.5 L58,17.5 Q58,24 51.5,24 L49.5,24 Q43,24 43,17.5 L43,10.5 Q43,4 49.5,4 Z M14.5,14 L15.5,14 Q22.5,14 22.5,21 L22.5,87 Q22.5,94 15.5,94 L14.5,94 Q7.5,94 7.5,87 L7.5,21 Q7.5,14 14.5,14 Z M14,14 L44,14 Q50.5,14 50.5,20.5 L50.5,22.5 Q50.5,29 44,29 L14,29 Q7.5,29 7.5,22.5 L7.5,20.5 Q7.5,14 14,14 Z M14,79 L44,79 Q50.5,79 50.5,85.5 L50.5,87.5 Q50.5,94 44,94 L14,94 Q7.5,94 7.5,87.5 L7.5,85.5 Q7.5,79 14,79 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M50.5,33.5 L69,54 L50.5,74.5 L32,54 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M26.25,9.39 L45.17,9.39 L27.65,79.69 L103.35,79.69 L90.52,98.61 L4,98.61 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M45.17,9.39 L80.32,9.39 L104,33.72 L93.89,74.28 L63.49,98.61 L41.85,98.61 L45.9,82.39 L59.42,82.39 L79.35,67.52 L86.09,40.48 L70.87,25.61 L41.13,25.61 Z" />
 </vector>

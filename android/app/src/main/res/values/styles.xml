@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="base">#FF000000</color>
+    <color name="base">#FF0B0B10</color>
     <!-- One dark look, whatever the system theme is: the pages are drawn for it. -->
     <style name="App" parent="@android:style/Theme.DeviceDefault">
         <item name="android:windowNoTitle">true</item>

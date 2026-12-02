@@ -11,22 +11,24 @@ import { AppDraftPage } from './pages/AppDraftPage.tsx';
 import { DraftPage } from './pages/DraftPage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { MetaPage } from './pages/MetaPage.tsx';
-import { MinePage } from './pages/MinePage.tsx';
-import { ProfileIcon, ProfilePage } from './pages/ProfilePage.tsx';
+import { ProfilePage } from './pages/ProfilePage.tsx';
 
-type Tab = 'home' | 'draft' | 'mine' | 'meta' | 'data' | 'profile';
+type Tab = 'home' | 'draft' | 'profile' | 'meta' | 'data';
 const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.1, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const TABS: [Tab, string, React.ReactNode][] = [
   ['home', t('홈', 'Home'), <path key="a" {...line} d="M4 11.5 12 4.5l8 7M6.5 10v9h11v-9" />],
   // A sharp, forward-leaning "VS".
   ['draft', t('드래프트', 'Draft'), <path key="a" {...line} strokeLinejoin="miter" strokeLinecap="square" d="M3.2 5.8 6.2 18.2 12.4 5.8M21.2 5.8H15.6L14.3 12H19.4L18.1 18.2H12.6" />],
-  ['mine', t('내 브롤러', 'My brawlers'), <path key="a" {...line} d="M12 12.2a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6ZM4.8 20a7.2 7.2 0 0 1 14.4 0" />],
+  ['profile', t('내 프로필', 'My profile'), <path key="a" {...line} d="M12 12.2a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6ZM4.8 20a7.2 7.2 0 0 1 14.4 0" />],
   ['meta', t('메타', 'Meta'), <path key="a" {...line} d="M5 19v-6M12 19V5M19 19v-9" />],
+  ['data', t('설정', 'Settings'), <path key="a" {...line} d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" />],
 ];
 
 const fromHash = (): Tab => {
   const h = location.hash.slice(1);
-  return h === 'draft' || h === 'mine' || h === 'meta' || h === 'data' || h === 'profile' ? h : 'home';
+  // "#mine" was the brawlers tab before it joined the profile.
+  if (h === 'mine') return 'profile';
+  return h === 'draft' || h === 'meta' || h === 'data' || h === 'profile' ? h : 'home';
 };
 
 /** "3시간 전" */
@@ -87,14 +89,6 @@ export default function App() {
                 ? t(`${status.data.windowMatches.toLocaleString()}판, ${ago(status.data.newestMatch)}까지`, `${status.data.windowMatches.toLocaleString()} matches, up to ${ago(status.data.newestMatch)}`)
                 : ''}
           </span>
-          <a className={`me${tab === 'profile' ? ' on' : ''}`} href={tab === 'profile' ? '#home' : '#profile'} aria-label={t('프로필', 'Profile')}>
-            <ProfileIcon size={40} />
-          </a>
-          <a className="gear" href={tab === 'data' ? '#home' : '#data'} aria-label={t('설정', 'Settings')}>
-            <svg viewBox="0 0 24 24" aria-hidden>
-              <path {...line} d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" />
-            </svg>
-          </a>
         </header>
         <main>
           {problem && <p className="error small">{problem}</p>}
@@ -110,11 +104,6 @@ export default function App() {
               {native() ? <AppDraftPage visible={tab === 'draft'} /> : <DraftPage visionEnabled={!!status?.vision.enabled} visible={tab === 'draft'} />}
             </ErrorBoundary>
           </div>
-          {tab === 'mine' && (
-            <ErrorBoundary>
-              <MinePage />
-            </ErrorBoundary>
-          )}
           {tab === 'meta' && <MetaPage />}
           {tab === 'profile' && (
             <ErrorBoundary>

@@ -100,7 +100,7 @@ export function HomePage() {
             </p>
           </>
         )}
-        <a className="btn primary" href="#mine">
+        <a className="btn primary" href="#profile">
           {inventory ? t('내 브롤러 보기', 'See my brawlers') : t('불러오기', 'Load them')}
         </a>
       </section>

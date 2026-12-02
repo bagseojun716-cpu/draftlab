@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import { Art } from '../components/Art.tsx';
 import { ago } from '../App.tsx';
-import { api } from '../lib/api.ts';
 import { profileIconUrl } from '../lib/images.ts';
+import { Collection, Connect } from './MinePage.tsx';
 import { addFriend, type Friend, loadParty, type Party, removeFriend, toggleFriend } from '../lib/party.ts';
 import { useApp } from '../lib/store.tsx';
 
@@ -25,25 +25,18 @@ export function ProfileIcon({ size }: { size: number }) {
   );
 }
 
-/** Who is playing: the game account as the game shows it, and how the collection stands. */
+/** My profile: the game account as the game shows it, the player's brawlers, and the friends in the party. */
 export function ProfilePage() {
-  const { inventory, setInventory, roster, name } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
+  const { inventory, roster, name } = useApp();
 
   if (!inventory)
     return (
       <div className="page">
         <section className="profile-head">
           <ProfileIcon size={88} />
-          <h1 className="map-title">{t('프로필', 'Profile')}</h1>
+          <h1 className="map-title">{t('내 프로필', 'My profile')}</h1>
         </section>
-        <section className="panel empty">
-          <p>{t('플레이어 태그로 계정을 불러오면 트로피와 레벨, 가진 브롤러가 여기에 나와요.', 'Load your account with your player tag to see your trophies, level and brawlers here.')}</p>
-          <a className="btn hot" href="#mine">
-            {t('계정 불러오기', 'Load my account')}
-          </a>
-        </section>
+        <Connect bare />
       </div>
     );
 
@@ -51,18 +44,6 @@ export function ProfilePage() {
   const owned = Object.entries(inventory.brawlers);
   const maxed = owned.filter(([, b]) => b.power >= 11).length;
   const best = [...owned].sort((a, b) => b[1].trophies - a[1].trophies).slice(0, 3);
-  const reload = async () => {
-    setBusy(true);
-    setMsg('');
-    try {
-      setInventory(await api.player(inventory.tag));
-      setMsg(t('새로 불러왔어요.', 'Loaded again.'));
-    } catch (e) {
-      setMsg((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
   const stats: [string, number][] = p
     ? [
         [t('트로피', 'Trophies'), p.trophies],
@@ -99,6 +80,7 @@ export function ProfilePage() {
       ) : (
         inventory.tag && <p className="muted">{t('다시 불러오면 트로피와 레벨도 나와요.', 'Load again to see the trophies and level too.')}</p>
       )}
+      <Connect bare />
 
       <section className="panel">
         <header className="panel-head">
@@ -110,36 +92,23 @@ export function ProfilePage() {
         {best.length > 0 && best[0][1].trophies > 0 && (
           <div className="strip profile-best">
             {best.map(([key, b], i) => (
-              <a key={key} className="poster" href="#mine" style={{ textDecoration: 'none' }}>
+              <div key={key} className="poster">
                 <span className="poster-rank">{i + 1}</span>
                 <Art k={key} />
                 <span className="poster-name">{name(key)}</span>
                 <span className="poster-sub">{t(`트로피 ${b.trophies.toLocaleString()}`, `${b.trophies.toLocaleString()} trophies`)}</span>
-              </a>
+              </div>
             ))}
           </div>
         )}
+        <Collection />
       </section>
 
       {inventory.tag && <PartyPanel />}
 
-      <div className="row">
-        {inventory.tag && (
-          <button className="btn primary" disabled={busy} onClick={reload}>
-            {busy ? t('불러오는 중…', 'Loading…') : t('다시 불러오기', 'Load again')}
-          </button>
-        )}
-        <a className="btn" href="#mine">
-          {t('내 브롤러 보기', 'See my brawlers')}
-        </a>
-        <a className="btn ghost" href="#data">
-          {t('설정', 'Settings')}
-        </a>
-      </div>
       <p className="muted small">
         {t(`${ago(inventory.t)}에 불러옴 · 이 기기에만 저장돼요.`, `Loaded ${ago(inventory.t)} · kept on this device only.`)}
       </p>
-      {msg && <p className="ok-note small">{msg}</p>}
     </div>
   );
 }
