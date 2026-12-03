@@ -1,29 +1,12 @@
 import { useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import { Art } from '../components/Art.tsx';
+import { Stat } from '../components/Charts.tsx';
 import { ago } from '../App.tsx';
-import { profileIconUrl } from '../lib/images.ts';
+import { ProfileIcon } from '../components/ProfileIcon.tsx';
 import { Collection, Connect } from './MinePage.tsx';
 import { addFriend, type Friend, loadParty, type Party, removeFriend, toggleFriend } from '../lib/party.ts';
 import { useApp } from '../lib/store.tsx';
-
-/** The player's picture: the game's profile icon once the account is loaded, otherwise a plain figure. */
-export function ProfileIcon({ size }: { size: number }) {
-  const { inventory } = useApp();
-  const [failed, setFailed] = useState<number | null>(null);
-  const id = inventory?.profile?.icon ?? null;
-  if (id && failed !== id) return <img className="profile-icon" src={profileIconUrl(id)} alt="" width={size} height={size} onError={() => setFailed(id)} />;
-  const letter = inventory?.name?.trim().slice(0, 1);
-  return (
-    <span className="profile-icon blank" style={{ width: size, height: size, fontSize: size * 0.46 }} aria-hidden>
-      {letter || (
-        <svg viewBox="0 0 24 24" width={size * 0.56} height={size * 0.56}>
-          <path fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" d="M12 12.2a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6ZM4.8 20a7.2 7.2 0 0 1 14.4 0" />
-        </svg>
-      )}
-    </span>
-  );
-}
 
 /** My profile: the game account as the game shows it, the player's brawlers, and the friends in the party. */
 export function ProfilePage() {
@@ -69,14 +52,11 @@ export function ProfilePage() {
       </section>
 
       {p ? (
-        <dl className="profile-stats">
-          {stats.map(([label, n]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{n.toLocaleString()}</dd>
-            </div>
+        <div className="stats profile-stats">
+          {stats.map(([label, n], i) => (
+            <Stat key={label} label={label} value={n.toLocaleString()} focus={i === 0} />
           ))}
-        </dl>
+        </div>
       ) : (
         inventory.tag && <p className="muted">{t('다시 불러오면 트로피와 레벨도 나와요.', 'Load again to see the trophies and level too.')}</p>
       )}

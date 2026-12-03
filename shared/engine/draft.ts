@@ -45,6 +45,14 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
             : t(`${scope} 데이터 없음 · 역할 기반 추정`, `${scope}: no data, estimated from the role`),
       value: s.z.map * s.weights.map,
     });
+    if (s.planet && Math.abs(s.planet.z) >= 0.5) {
+      const g = s.planet.games >= 10_000 ? t(`${(s.planet.games / 10_000).toFixed(1)}만`, `${Math.round(s.planet.games / 1000)}k`) : s.planet.games.toLocaleString();
+      out.push({
+        kind: 'map',
+        text: t(`Brawl Planet 경쟁전 이 맵 승률 ${pct(s.planet.rate)} (${g}판)`, `Brawl Planet ranked on this map ${pct(s.planet.rate)} (${g} games)`),
+        value: s.planet.z * s.weights.map * 0.35,
+      });
+    }
     for (const v of s.versus) {
       if (Math.abs(v.value) < 0.06) continue;
       const how = v.named > 0 ? t(' · 섬원 대처픽', ' · SOMEONE: counter pick') : v.named < 0 ? t(' · 섬원: 불리한 상대', ' · SOMEONE: bad matchup') : v.games >= 20 ? t(` (${v.games}판)`, ` (${v.games} games)`) : t(' (추정)', ' (estimate)');

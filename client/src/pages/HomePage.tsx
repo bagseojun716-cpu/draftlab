@@ -1,7 +1,9 @@
 import { t } from '../../../shared/i18n.ts';
 import { useEffect, useState } from 'react';
-import type { DraftAnalysis } from '../../../shared/types.ts';
+import type { DraftAnalysis, Status } from '../../../shared/types.ts';
+import { ago } from '../App.tsx';
 import { Art, wordSize } from '../components/Art.tsx';
+import { Meter, Stat } from '../components/Charts.tsx';
 import { StartCard } from '../components/StartCard.tsx';
 import { api } from '../lib/api.ts';
 import { native } from '../lib/native.ts';
@@ -11,7 +13,7 @@ import { pct, useApp } from '../lib/store.tsx';
 const FREE = { mode: null, map: null, phase: 'pick' as const, firstPick: 'ally' as const, bans: [], ally: [], enemy: [] };
 
 /** The strongest brawler right now, from the player's own collection when it is known. */
-export function HomePage() {
+export function HomePage({ status }: { status: Status | null }) {
   const { roster, name, inventory, mains } = useApp();
   const [a, setA] = useState<DraftAnalysis | null>(null);
   const lean = useLean<HTMLElement>();
@@ -59,6 +61,8 @@ export function HomePage() {
         )}
       </section>
 
+      {status && <DataTiles status={status} />}
+
       {/* In the app, starting and the collection live in the draft tab. */}
       {!native() && <StartCard hasCollection={!!inventory} />}
 
@@ -71,6 +75,7 @@ export function HomePage() {
                 <span className="poster-rank">{i + 2}</span>
                 <Art k={r.brawler} />
                 <span className="poster-name">{name(r.brawler)}</span>
+                <Meter value={r.score / 100} name={t(`${r.score.toFixed(0)}점 / 100`, `${r.score.toFixed(0)} of 100 points`)} />
                 <span className="poster-sub">
                   {r.ready ? t(`준비 ${r.ready.percent}%`, `Ready ${r.ready.percent}%`) : t(`승률 ${pct(r.mapWinRate, 0)}`, `Win rate ${pct(r.mapWinRate, 0)}`)}, {t(`${r.score.toFixed(0)}점`, `${r.score.toFixed(0)} pts`)}
                 </span>
@@ -106,5 +111,22 @@ export function HomePage() {
       </section>
       )}
     </div>
+  );
+}
+
+/** What the advice stands on today: how many matches, how often the model guesses the winner, how fresh it is. */
+function DataTiles({ status }: { status: Status }) {
+  const { data: d, model: m } = status;
+  return (
+    <section className="stats home-stats" aria-label={t('오늘의 자료', 'Data today')}>
+      <Stat label={t('분석한 경쟁전', 'Ranked matches analysed')} value={d.windowMatches.toLocaleString()} note={t(`최근 ${d.windowDays}일`, `last ${d.windowDays} days`)} />
+      <Stat
+        label={t('승패 적중률', 'Winner guessed right')}
+        value={m.calibrated && m.accuracy != null ? `${(m.accuracy * 100).toFixed(1)}%` : '-'}
+        note={m.calibrated ? t(`최신 ${m.holdout.toLocaleString()}판으로 검증`, `tested on the newest ${m.holdout.toLocaleString()}`) : t('경기가 더 모이면 검증해요', 'tested once more matches are in')}
+        focus={m.calibrated}
+      />
+      <Stat label={t('가장 최근 경기', 'Newest match')} value={ago(d.newestMatch)} note={t('6시간마다 새로 모아요', 'collected every 6 hours')} />
+    </section>
   );
 }

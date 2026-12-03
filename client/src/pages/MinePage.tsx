@@ -3,9 +3,11 @@ import { gearName } from '../../../shared/engine/loadout.ts';
 import { gameName, getLang, t } from '../../../shared/i18n.ts';
 import { cleanTag, type Inventory, type OwnedBrawler, type Readiness, readiness } from '../../../shared/engine/inventory.ts';
 import { Avatar } from '../components/Avatar.tsx';
+import { ProfileIcon } from '../components/ProfileIcon.tsx';
+import { SplitBar } from '../components/Charts.tsx';
 import { useNative } from '../components/StartCard.tsx';
 import { api } from '../lib/api.ts';
-import { loadTag, saveTag } from '../lib/collection.ts';
+import { loadInventory, loadTag, saveTag } from '../lib/collection.ts';
 import { STANDALONE } from '../lib/mode.ts';
 import { native } from '../lib/native.ts';
 import { matchesQuery, useApp } from '../lib/store.tsx';
@@ -65,10 +67,18 @@ export function Collection() {
               <b>{Object.keys(inventory.brawlers).length}</b>
               <span>
                 {t(`/ ${roster.length}명 보유`, `/ ${roster.length} owned`)}
-                <br />
-                <span className="muted small">{t(`준비 완료 ${count('ready')}명, 빠진 것 있음 ${count('part')}명`, `${count('ready')} ready, ${count('part')} with something missing`)}</span>
               </span>
             </div>
+            {Object.keys(parts).length > 0 && (
+              <SplitBar
+                name={t('브롤러 준비 상태', 'How ready my brawlers are')}
+                parts={[
+                  { label: t(`준비 완료 ${count('ready')}명`, `${count('ready')} ready`), value: count('ready') },
+                  { label: t(`빠진 것 있음 ${count('part')}명`, `${count('part')} with something missing`), value: count('part') },
+                  { label: t(`미보유 ${count('none')}명`, `${count('none')} not owned`), value: count('none') },
+                ]}
+              />
+            )}
             <input className="search" placeholder={t('이름이나 초성으로 찾기', 'Find by name')} value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="chips">
               {FILTERS.map(([f, label]) => (
@@ -186,8 +196,40 @@ function Toggles({ o, p, change }: { o?: OwnedBrawler; p?: Parts; change: (f: (o
  * Reads the collection from the game account, once the tag (and in the app an API key) is known.
  * `bare`: inside the profile page, which has its own title.
  */
+/** The accounts loaded on this device before: one tap puts one in use. */
+function Accounts({ onPick, busy }: { onPick: (tag: string) => void; busy: boolean }) {
+  const { accounts, inventory, forgetAccount } = useApp();
+  if (!accounts.length || (accounts.length === 1 && accounts[0].inv.tag === inventory?.tag)) return null;
+  return (
+    <div className="accounts" role="list" aria-label={t('이 기기에 저장된 계정', 'Accounts saved on this device')}>
+      {accounts.map(({ inv }) => {
+        const on = inv.tag === inventory?.tag;
+        const label = inv.name || `#${inv.tag}`;
+        return (
+          <div key={inv.tag} role="listitem" className={`account${on ? ' on' : ''}`}>
+            <button className="account-pick" disabled={on || busy} aria-current={on || undefined} onClick={() => onPick(inv.tag)}>
+              <ProfileIcon size={40} inv={inv} />
+              <span className="account-text">
+                <b>{label}</b>
+                <small>{on ? t('사용 중', 'In use') : inv.profile ? t(`트로피 ${inv.profile.trophies.toLocaleString()}`, `${inv.profile.trophies.toLocaleString()} trophies`) : `#${inv.tag}`}</small>
+              </span>
+            </button>
+            {!on && (
+              <button className="account-x" aria-label={t(`${label} 목록에서 빼기`, `Remove ${label} from the list`)} onClick={() => forgetAccount(inv.tag)}>
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden>
+                  <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Connect({ bare = false }: { bare?: boolean }) {
-  const { roster, inventory, setInventory } = useApp();
+  const { roster, inventory, setInventory, switchAccount, forgetAccount } = useApp();
   const { st, refresh } = useNative();
   const [tag, setTag] = useState(() => inventory?.tag || loadTag());
   const [key, setKey] = useState('');
@@ -219,6 +261,25 @@ export function Connect({ bare = false }: { bare?: boolean }) {
       setBusy(false);
     }
   };
+  /** Puts a saved account in use at once, then reads it again in the background where that is possible. */
+  const pick = async (next: string) => {
+    switchAccount(next);
+    setTag(next);
+    setEdit(false);
+    setMsg('');
+    if (!canRead) return;
+    setBusy(true);
+    try {
+      const inv = await api.player(next);
+      if (loadInventory()?.tag !== next) return;
+      setInventory(inv);
+      setMsg(t(`${inv.name} 계정으로 바꿨어요.`, `Switched to ${inv.name}.`));
+    } catch (e) {
+      setMsg(t(`저장해 둔 정보로 바꿨어요. 새로 불러오지는 못했어요: ${(e as Error).message}`, `Switched to the saved copy; it could not be loaded again: ${(e as Error).message}`));
+    } finally {
+      setBusy(false);
+    }
+  };
   const byHand = () => {
     // Starting from "everything owned" is less tapping than starting from nothing.
     setInventory({ tag: '', name: '', t: Date.now(), brawlers: {} });
@@ -242,6 +303,7 @@ export function Connect({ bare = false }: { bare?: boolean }) {
     return (
       <section className="page">
         {!bare && <h1 className="map-title">{inventory.name || t('내 브롤러', 'My brawlers')}</h1>}
+        <Accounts onPick={pick} busy={busy} />
         <div className="row">
           {inventory.tag && (
             <button className="btn small-btn" disabled={busy} onClick={read}>
@@ -249,17 +311,19 @@ export function Connect({ bare = false }: { bare?: boolean }) {
             </button>
           )}
           <button className="btn ghost small-btn" onClick={() => setEdit(true)}>
-            {t('계정 바꾸기', 'Change account')}
+            {t('다른 계정 추가', 'Add another account')}
           </button>
           <button
             className="btn ghost small-btn"
             onClick={() => {
+              const gone = inventory.tag;
               setInventory(null);
+              if (gone) forgetAccount(gone);
               setEdit(true);
               setMsg('');
             }}
           >
-            {t('지우기', 'Remove')}
+            {t('이 계정 지우기', 'Remove this account')}
           </button>
         </div>
         {msg && <p className="ok-note small">{msg}</p>}
@@ -274,6 +338,7 @@ export function Connect({ bare = false }: { bare?: boolean }) {
           'The brawlers you own, and the star powers, gadgets, gears, hypercharges and buffies you lack, count in the pick and loadout advice. It is kept on this device only.',
         )}
       </p>
+      <Accounts onPick={pick} busy={busy} />
       {canRead && (
         <div className="go">
           <input className="search" placeholder={t('플레이어 태그 (#으로 시작해요)', 'Player tag (starts with #)')} value={tag} autoCapitalize="characters" autoComplete="off" onChange={(e) => setTag(e.target.value)} />

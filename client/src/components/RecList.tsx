@@ -5,6 +5,7 @@ import { pct, ROLE_LABEL, useApp } from '../lib/store.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { Art, wordSize } from './Art.tsx';
 import { Avatar } from './Avatar.tsx';
+import { Diverge } from './Charts.tsx';
 
 export type RecKind = 'pick' | 'ban' | 'threat';
 export const PARTS: [ScorePart, string][] = [
@@ -15,23 +16,28 @@ export const PARTS: [ScorePart, string][] = [
 ];
 const VERB: Record<RecKind, string> = { pick: t('이 픽으로 넣기', 'Put in as my pick'), ban: t('밴에 넣기', 'Put in as a ban'), threat: t('상대 픽에 넣기', 'Put in as an enemy pick') };
 
+/**
+ * Where the score comes from: each part's points above or below an average pick (50), the way the engine adds them
+ * (22 points per standard deviation, times the part's weight), and the owned-collection points last.
+ */
 export function Parts({ rec }: { rec: Recommendation }) {
+  const rows = PARTS.filter(([p]) => rec.weights[p] > 0).map(([p, label]) => ({
+    key: p as string,
+    label: `${label} ${Math.round(rec.weights[p] * 100)}%`,
+    pts: 22 * rec.weights[p] * Math.max(-2.5, Math.min(2.5, rec.parts[p])),
+  }));
+  if (rec.ready?.delta) rows.push({ key: 'ready', label: t('보유 상태', 'Owned parts'), pts: rec.ready.delta });
+  const fmt = (v: number) => t(`${v >= 0 ? '+' : ''}${v.toFixed(1)}점`, `${v >= 0 ? '+' : ''}${v.toFixed(1)} pts`);
   return (
-    <span className="parts">
-      {PARTS.filter(([p]) => rec.weights[p] > 0).map(([p, label]) => {
-        const v = Math.max(-2.5, Math.min(2.5, rec.parts[p]));
-        return (
-          <span key={p}>
-            <span className="part-label">
-              {label} {Math.round(rec.weights[p] * 100)}%
-            </span>
-            <span className="part-bar">
-              <i className={v >= 0 ? 'up' : 'down'} style={v >= 0 ? { left: '50%', width: `${v * 20}%` } : { right: '50%', width: `${-v * 20}%` }} />
-            </span>
-          </span>
-        );
-      })}
-    </span>
+    <div className="parts">
+      {rows.map((r) => (
+        <div key={r.key} className="part-row">
+          <span className="part-label">{r.label}</span>
+          <Diverge value={r.pts} max={14} label={fmt(r.pts)} name={r.label} />
+        </div>
+      ))}
+      <span className="part-note">{t('평균 픽(50점)에서 더하고 뺀 점수', 'Points above or below an average pick (50)')}</span>
+    </div>
   );
 }
 

@@ -3,10 +3,10 @@ import { brawlerName, gameName, getLang, t } from '../../../shared/i18n.ts';
 import type { Brawler, MapInfo, Role } from '../../../shared/types.ts';
 import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { api } from './api.ts';
-import { loadInventory, saveInventory } from './collection.ts';
+import { forgetAccount, loadAccounts, loadInventory, rememberAccount, type SavedAccount, saveInventory, saveTag } from './collection.ts';
 import { STANDALONE } from './mode.ts';
 import { native } from './native.ts';
-import { friendsOn, loadParty, mergeMates, type Party, saveParty, setFriendInv } from './party.ts';
+import { EMPTY_PARTY, friendsOn, loadParty, mergeMates, type Party, saveParty, setFriendInv } from './party.ts';
 
 export const ROLE_LABEL: Record<Role, string> = {
   tank: t('탱커', 'Tank'),
@@ -39,6 +39,11 @@ interface Ctx {
   setParty: (p: Party) => void;
   /** Reads the battle log again (at most every few minutes unless forced) and the collections of friends in the party. */
   refreshParty: (force?: boolean) => Promise<string>;
+  /** Accounts loaded on this device before, the one in use first. */
+  accounts: SavedAccount[];
+  /** Puts a saved account (and its friends) in use at once, from what was kept. */
+  switchAccount: (tag: string) => void;
+  forgetAccount: (tag: string) => void;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -82,6 +87,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [inventory, setInventoryState] = useState<Inventory | null>(loadInventory);
   const [party, setPartyState] = useState<Party>(loadParty);
+  const [accounts, setAccounts] = useState<SavedAccount[]>(loadAccounts);
+  // The account in use is kept in the list with its friends, whatever changes them.
+  useEffect(() => {
+    if (!inventory?.tag) return;
+    rememberAccount(inventory, party);
+    setAccounts(loadAccounts());
+  }, [inventory, party]);
   const setParty = useCallback((p: Party) => {
     saveParty(p);
     setPartyState(p);
@@ -92,15 +104,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!myTag) return t('먼저 내 계정을 불러와 주세요.', 'Load your own account first.');
       if (STANDALONE && !native()) return t('친구 찾기는 앱에서만 돼요.', 'Finding friends only works in the app.');
       let p = loadParty();
+      // An answer that comes back after a switch to another account belongs to the old one.
+      const still = () => loadInventory()?.tag === myTag;
       try {
         if (force || Date.now() - p.t > 5 * 60_000) {
-          p = mergeMates(p, await api.mates(myTag));
+          const mates = await api.mates(myTag);
+          if (!still()) return '';
+          p = mergeMates(loadParty(), mates);
           setParty(p);
         }
         // A friend's collection is read when they join the party, and again after a day.
         for (const f of friendsOn(p)) {
           if (f.inv && Date.now() - f.inv.t < 24 * 3600_000 && !force) continue;
-          p = setFriendInv(loadParty(), f.tag, await api.player(f.tag));
+          const inv = await api.player(f.tag);
+          if (!still()) return '';
+          p = setFriendInv(loadParty(), f.tag, inv);
           setParty(p);
         }
         return '';
@@ -122,6 +140,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const on = (e: StorageEvent) => {
       if (e.key === 'draftlab.inventory') setInventoryState(loadInventory());
       if (e.key === 'draftlab.party') setPartyState(loadParty());
+      if (e.key === 'draftlab.accounts') setAccounts(loadAccounts());
     };
     window.addEventListener('storage', on);
     return () => window.removeEventListener('storage', on);
@@ -129,6 +148,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => {
     const byKey = new Map(roster.map((b) => [b.key, b]));
+    const setInventory = (i: Inventory | null) => {
+      // Another account brings its own friends (or none yet), never the last account's.
+      if (i?.tag && i.tag !== inventory?.tag) {
+        const p = loadAccounts().find((a) => a.inv.tag === i.tag)?.party ?? EMPTY_PARTY;
+        saveParty(p);
+        setPartyState(p);
+      }
+      saveInventory(i);
+      setInventoryState(i);
+    };
     return {
       roster,
       byKey,
@@ -140,10 +169,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(MAINS_KEY, JSON.stringify(m));
       },
       inventory,
-      setInventory: (i) => {
-        saveInventory(i);
-        setInventoryState(i);
-      },
+      setInventory,
       reload,
       name: (k) => brawlerName(byKey.get(k), k),
       modeName: (mode) => (mode ? (modes[mode]?.[getLang()] ?? mode) : t('모드 미지정', 'No mode')),
@@ -151,9 +177,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       party,
       setParty,
       refreshParty,
+      accounts,
+      switchAccount: (tag) => {
+        const a = loadAccounts().find((x) => x.inv.tag === tag);
+        if (!a) return;
+        saveTag(tag);
+        setInventory(a.inv);
+      },
+      forgetAccount: (tag) => {
+        forgetAccount(tag);
+        setAccounts(loadAccounts());
+      },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roster, maps, modes, mains, inventory, reload, names, party, setParty, refreshParty]);
+  }, [roster, maps, modes, mains, inventory, reload, names, party, setParty, refreshParty, accounts]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

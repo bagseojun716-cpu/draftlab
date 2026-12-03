@@ -2,6 +2,7 @@ import { t } from '../../../shared/i18n.ts';
 import { useEffect, useState } from 'react';
 import type { BrawlerDetail, DataSummary, MatchupRow, TierRow } from '../../../shared/types.ts';
 import { Avatar } from '../components/Avatar.tsx';
+import { Diverge, Meter, Scatter, Stat } from '../components/Charts.tsx';
 import { api } from '../lib/api.ts';
 import { pct, ROLE_LABEL, useApp } from '../lib/store.tsx';
 
@@ -15,7 +16,7 @@ export function MetaPage() {
   const [data, setData] = useState<DataSummary | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [detail, setDetail] = useState<BrawlerDetail | null>(null);
-  const [view, setView] = useState<'tier' | 'table'>('tier');
+  const [view, setView] = useState<'tier' | 'map' | 'table'>('tier');
 
   useEffect(() => {
     api.tier(mode, map).then((r) => {
@@ -76,6 +77,9 @@ export function MetaPage() {
           <button className={view === 'tier' ? 'on' : ''} onClick={() => setView('tier')}>
             {t('티어표', 'Tiers')}
           </button>
+          <button className={view === 'map' ? 'on' : ''} onClick={() => setView('map')}>
+            {t('분포도', 'Chart')}
+          </button>
           <button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>
             {t('상세 표', 'Table')}
           </button>
@@ -84,10 +88,21 @@ export function MetaPage() {
       </section>
 
       {data && (
-        <p className="muted small">
-          {t(`${scope}, 최근 ${data.windowDays}일 ${data.mapMatches.toLocaleString()}경기`, `${scope}, last ${data.windowDays} days, ${data.mapMatches.toLocaleString()} matches`)}
-          {data.confidence === 'heuristic' && t(' — 실제 데이터가 부족해 역할 기반 추정치가 섞여 있습니다.', ': too few real matches, so estimates from roles are mixed in.')}
-        </p>
+        <>
+          <div className="stats">
+            <Stat label={t('분석한 경기', 'Matches analysed')} value={data.mapMatches.toLocaleString()} note={t(`${scope} · 최근 ${data.windowDays}일`, `${scope} · last ${data.windowDays} days`)} />
+            <Stat label={t('브롤러', 'Brawlers')} value={String(rows.length)} note={t(`S티어 ${rows.filter((r) => r.tier === 'S').length}명`, `${rows.filter((r) => r.tier === 'S').length} in tier S`)} />
+            <Stat
+              label={t('자료 신뢰도', 'Confidence')}
+              value={{ high: t('높음', 'High'), medium: t('보통', 'Medium'), low: t('낮음', 'Low'), heuristic: t('추정', 'Estimate') }[data.confidence]}
+              note={data.calibrated ? t('최신 경기로 검증한 모델', 'Model tested on the newest games') : t('검증 전', 'Not tested yet')}
+              focus={data.confidence === 'high'}
+            />
+          </div>
+          {data.confidence === 'heuristic' && (
+            <p className="muted small">{t('실제 데이터가 부족해 역할 기반 추정치가 섞여 있습니다.', 'Too few real matches, so estimates from roles are mixed in.')}</p>
+          )}
+        </>
       )}
 
       <div className="meta-main">
@@ -106,6 +121,27 @@ export function MetaPage() {
                 {t('추정치 표로 보기', 'See the estimates as a table')}
               </button>
             </div>
+          ) : view === 'map' ? (
+            <section className="panel chart-panel">
+              <header className="panel-head">
+                <h3>{t('승률과 픽률', 'Win rate and pick rate')}</h3>
+                <span className="muted small">
+                  {t('점 하나가 브롤러 하나예요. 가로선 위는 지는 것보다 이기는 쪽, 오른쪽일수록 많이 뽑혀요. 누르면 자세히 봐요.', 'Each dot is a brawler. Above the line it wins more than it loses; further right it is picked more. Tap one for details.')}
+                </span>
+              </header>
+              <Scatter
+                dots={rows
+                  .filter((r) => r.sample > 0)
+                  .map((r, i) => ({ key: r.brawler, name: name(r.brawler), x: r.pickRate, y: r.winRate, labelled: i < 5 }))}
+                focus={focus}
+                onPick={setFocus}
+                xLabel={t('픽률', 'Pick rate')}
+                yLabel={t('승률', 'Win rate')}
+                fmtX={(v) => pct(v, 0)}
+                fmtY={(v) => pct(v, 0)}
+                corners={[t('숨은 강자', 'Hidden gems'), t('메타 핵심', 'Meta core'), t('비주류', 'Rarely seen'), t('인기만 높음', 'Popular, losing')]}
+              />
+            </section>
           ) : view === 'tier' ? (
             <div className="tiers">
               {TIERS.map((tier) => (
@@ -133,29 +169,38 @@ export function MetaPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>#</th>
+                  <th className="opt">#</th>
                   <th>{t('브롤러', 'Brawler')}</th>
-                  <th>{t('역할', 'Role')}</th>
+                  <th className="opt">{t('역할', 'Role')}</th>
                   <th>{t('티어', 'Tier')}</th>
-                  <th>{t('승률', 'Win rate')}</th>
-                  <th>{t('픽률', 'Pick rate')}</th>
-                  <th>{t('표본', 'Games')}</th>
+                  <th className="col-bar">
+                    {t('승률', 'Win rate')} <span className="opt-note">{t('(가운데 50%)', '(middle 50%)')}</span>
+                  </th>
+                  <th className="col-bar col-pick">{t('픽률', 'Pick rate')}</th>
+                  <th className="opt">{t('표본', 'Games')}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.brawler} onClick={() => setFocus(r.brawler)} className={focus === r.brawler ? 'on' : ''}>
-                    <td className="muted">{i + 1}</td>
+                    <td className="muted opt">{i + 1}</td>
                     <td className="name-cell">
                       <Avatar k={r.brawler} size={28} /> {name(r.brawler)}
                     </td>
-                    <td className="muted">{ROLE_LABEL[byKey.get(r.brawler)?.role ?? 'unknown']}</td>
+                    <td className="muted opt">{ROLE_LABEL[byKey.get(r.brawler)?.role ?? 'unknown']}</td>
                     <td>
                       <span className={`tier-badge small t${r.tier}`}>{r.tier}</span>
                     </td>
-                    <td>{pct(r.winRate)}</td>
-                    <td>{pct(r.pickRate)}</td>
-                    <td className="muted">{r.sample.toLocaleString()}</td>
+                    <td className="col-bar">
+                      <Diverge value={r.winRate - 0.5} max={0.1} label={pct(r.winRate)} name={t('승률', 'Win rate')} />
+                    </td>
+                    <td className="col-bar col-pick">
+                      <span className="meter-cell">
+                        <Meter value={r.pickRate / Math.max(0.0001, ...rows.map((x) => x.pickRate))} name={`${t('픽률', 'Pick rate')} ${pct(r.pickRate)}`} />
+                        <span className="num">{pct(r.pickRate)}</span>
+                      </span>
+                    </td>
+                    <td className="muted opt">{r.sample.toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -209,19 +254,14 @@ function MatchList({ title, rows, neg }: { title: string; rows: MatchupRow[]; ne
   return (
     <div className="detail-sec">
       <h4>{title}</h4>
-      <ul className="mini">
+      <ul className="mini bars">
         {rows.map((r) => (
           <li key={r.brawler}>
             <span className="name-cell">
               <Avatar k={r.brawler} size={26} /> {name(r.brawler)}
+              <span className="muted small num">{r.sample > 0 ? t(`${r.sample}판`, `${r.sample} g`) : t('추정', 'est.')}</span>
             </span>
-            <span>
-              <b className={neg ? 'neg' : 'pos'}>
-                {r.delta >= 0 ? '+' : ''}
-                {(r.delta * 25).toFixed(1)}%p
-              </b>
-              <span className="muted small"> {r.sample > 0 ? t(`${r.sample}판`, `${r.sample} games`) : t('추정', 'estimate')}</span>
-            </span>
+            <Diverge value={neg ? -Math.abs(r.delta) : r.delta} max={0.6} label={`${r.delta >= 0 ? '+' : ''}${(r.delta * 25).toFixed(1)}%p`} name={name(r.brawler)} />
           </li>
         ))}
       </ul>

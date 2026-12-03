@@ -7,8 +7,11 @@ export interface Abilities {
   gear: string[];
   hyper: string[];
 }
-/** 'brawlup-modes' = the pages again, but only when they cover everyone (a partial set would skew the comparison). */
-export type SiteSource = 'brawlup-tier' | 'brawlup-page' | 'brawlup-modes' | 'brawlstats-tier';
+/**
+ * 'brawlup-modes' = the pages again, but only when they cover everyone (a partial set would skew the comparison).
+ * 'brawlplanet-map' = map name → ranked table of that map (PlanetMap with roster keys), for the maps drafted on.
+ */
+export type SiteSource = 'brawlup-tier' | 'brawlup-page' | 'brawlup-modes' | 'brawlstats-tier' | 'brawlplanet-map';
 export interface FactSource {
   site(source: SiteSource): Map<string, any>;
   abilities(key: string): Abilities;

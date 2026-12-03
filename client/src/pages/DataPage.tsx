@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getLang, LANGS, t } from '../../../shared/i18n.ts';
 import type { MetaSources, Role, Settings, Status } from '../../../shared/types.ts';
 import { Avatar } from '../components/Avatar.tsx';
+import { SplitBar } from '../components/Charts.tsx';
 import { ago } from '../App.tsx';
 import { api, type UserMatch } from '../lib/api.ts';
 import { chooseLang } from '../lib/lang.ts';
@@ -248,24 +249,39 @@ export function DataPage({ status, refresh }: { status: Status | null; refresh: 
         <section className="panel">
           <header className="panel-head">
             <h3>{t('추천에 쓰는 자료', 'What the advice is based on')}</h3>
-            <span className="muted small">
-              {t(
-                `픽 점수 = 상대 픽 ${meta.weights.enemy * 100}% · 맵 ${meta.weights.map * 100}% · 요즘 메타 ${meta.weights.meta * 100}% · 우리 팀 시너지 ${meta.weights.synergy * 100}%`,
-                `Pick score = enemy picks ${meta.weights.enemy * 100}% · map ${meta.weights.map * 100}% · current meta ${meta.weights.meta * 100}% · synergy with your team ${meta.weights.synergy * 100}%`,
-              )}
-            </span>
+            <span className="muted small">{t('픽 점수가 어디서 오는지, 그 안의 요즘 메타는 또 어디서 오는지 비율로 보여줘요.', 'Where the pick score comes from, and where its current meta part comes from in turn.')}</span>
             <button className="btn push" disabled={!!busy || meta.sites.running} onClick={() => run('meta', api.refreshMeta)}>
               {meta.sites.running ? t('가져오는 중…', 'Fetching…') : t('사이트 자료 새로 받기', 'Fetch site data again')}
             </button>
           </header>
+          <div className="mix">
+            <div>
+              <h4>{t('픽 점수', 'Pick score')}</h4>
+              <SplitBar
+                name={t('픽 점수 비율', 'Pick score parts')}
+                parts={[
+                  { label: t('상대 픽', 'Enemy picks'), value: meta.weights.enemy },
+                  { label: t('맵', 'Map'), value: meta.weights.map },
+                  { label: t('요즘 메타', 'Current meta'), value: meta.weights.meta },
+                  { label: t('우리 팀 시너지', 'Team synergy'), value: meta.weights.synergy },
+                ]}
+              />
+            </div>
+            <div>
+              <h4>{t('그중 요즘 메타', 'Its current meta part')}</h4>
+              <SplitBar
+                name={t('요즘 메타 비율', 'Current meta parts')}
+                parts={[
+                  { label: t('섬원', 'SOMEONE'), value: meta.mix.someone },
+                  { label: t('메타 사이트', 'Meta sites'), value: meta.mix.sites },
+                  { label: t('직접 모은 경쟁전', 'Ranked matches we collected'), value: meta.mix.own },
+                ]}
+              />
+            </div>
+          </div>
           <div className="sources small">
             <div>
-              <b>
-                {t(
-                  `요즘 메타 = 섬원 ${meta.mix.someone * 100}% + 메타 사이트 ${meta.mix.sites * 100}% + 직접 모은 경쟁전 기록 ${meta.mix.own * 100}%`,
-                  `Current meta = SOMEONE ${meta.mix.someone * 100}% + meta sites ${meta.mix.sites * 100}% + ranked matches we collected ${meta.mix.own * 100}%`,
-                )}
-              </b>
+              <b>{t('메타 사이트', 'Meta sites')}</b>
               <ul>
                 {meta.sites.sources.map((s) => (
                   <li key={s.source}>
@@ -273,7 +289,11 @@ export function DataPage({ status, refresh }: { status: Status | null; refresh: 
                       {s.label}
                     </a>{' '}
                     <span className="muted">
-                      {s.games !== undefined
+                      {s.maps !== undefined
+                        ? s.maps
+                          ? t(`맵 ${s.maps}개 · ${ago(s.t)}`, `${s.maps} maps · ${ago(s.t)}`)
+                          : t('아직 없음 (앱에서 맵을 고르면 받아요)', 'none yet (read in the app when a map is drafted on)')
+                        : s.games !== undefined
                         ? s.games
                           ? t(`대회 ${s.games.toLocaleString()}경기 · ${ago(s.t)}`, `${s.games.toLocaleString()} tournament games · ${ago(s.t)}`)
                           : t('아직 없음 (Liquipedia API 키 필요)', 'none yet (needs a Liquipedia API key)')

@@ -7,6 +7,7 @@ import { pct, useApp } from '../lib/store.tsx';
 import type { Owner, Slot } from '../lib/useDraft.ts';
 import { Art } from './Art.tsx';
 import { Avatar } from './Avatar.tsx';
+import { Diverge } from './Charts.tsx';
 
 /** What the player should know about the turn, in one line. */
 export function turnLine(board: Board, done: boolean, banPhase: boolean, name: (k: string) => string): { text: string; mine: boolean } {
@@ -94,6 +95,9 @@ export function Stage({
           <div className="win">
             <span className="win-num">{pct(win, 0)}</span>
             <small>{t('우리 팀 예상 승률', 'Our expected win chance')}</small>
+            <span className="win-bar" role="img" aria-label={t(`우리 ${pct(win, 0)}, 상대 ${pct(1 - win, 0)}`, `Us ${pct(win, 0)}, them ${pct(1 - win, 0)}`)}>
+              <i style={{ width: `${win * 100}%` }} />
+            </span>
           </div>
         )}
       </div>
@@ -106,10 +110,10 @@ export function Stage({
       {both && analysis && (
         <div className="win-parts">
           {analysis.winBreakdown.map((p) => (
-            <span key={p.label}>
-              {p.label} {p.value >= 0 ? '+' : ''}
-              {(p.value * 25).toFixed(1)}%p
-            </span>
+            <div key={p.label} className="part-row">
+              <span className="part-label">{p.label}</span>
+              <Diverge value={p.value * 25} max={10} label={`${p.value >= 0 ? '+' : ''}${(p.value * 25).toFixed(1)}%p`} name={p.label} />
+            </div>
           ))}
         </div>
       )}

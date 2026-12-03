@@ -20,7 +20,7 @@ object Web {
     const val OVERLAY = "https://$HOST/overlay.html"
 
     /** The only other sites a page may read through the app, and only their public pages. */
-    private val SITES = setOf("brawl-up.com", "brawlstats.org")
+    private val SITES = setOf("brawl-up.com", "brawlstats.org", "www.brawlplanet.com")
     private const val AGENT = "Mozilla/5.0 (compatible; personal-meta-reader/1.0)"
     private const val MAX_PAGE = 4 * 1024 * 1024
 

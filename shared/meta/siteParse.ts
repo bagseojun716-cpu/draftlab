@@ -1,4 +1,4 @@
-/** Reads the public pages of brawl-up.com and brawlstats.org: names, numbers and "recommended" marks only. */
+/** Reads the public pages of brawl-up.com, brawlstats.org and brawlplanet.com: names, numbers and "recommended" marks only. */
 
 export interface BrawlUpPage {
   role: string | null;
@@ -81,6 +81,37 @@ export function parseBrawlStatsTiers(html: string, koToKey: Map<string, string>)
     if (key && tier !== null && !(key in out)) out[key] = tier;
   }
   return out;
+}
+
+/** One ranked map on brawlplanet.com: each brawler's win rate and the share of matches it is in. */
+export interface PlanetMap {
+  /** Ranked matches on the map the figures come from. */
+  matches: number;
+  latest: number | null;
+  rows: Record<string, { wr: number; ur: number }>;
+}
+
+/** The address of a map on brawlplanet.com: "Belle's Rock" in knockout is bellesrock_knockout. */
+export const planetSlug = (map: string, mode: string) => `${map.toLowerCase().replace(/[^a-z0-9]/g, '')}_${mode.toLowerCase()}`;
+
+/**
+ * The ranked table of a brawlplanet.com map page. The page carries it as data ("individual": brawler, wr = win %,
+ * ur = share of matches with the brawler) next to its number of matches; that number must be the one the page prints
+ * for ranked games, so trophy-ladder figures are never taken for ranked ones. Keys are squashed names.
+ */
+export function parsePlanetMap(html: string): PlanetMap | null {
+  const shown = /Win rates from ([\d,]+) Ranked matches/.exec(html);
+  if (!shown) return null;
+  const matches = Number(shown[1].replace(/,/g, ''));
+  // The data sits in script strings: quotes come escaped, and "&" as &.
+  const s = html.replace(/\\"/g, '"').replace(/\\u([0-9a-fA-F]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+  const at = s.indexOf(`"match_count":${matches}`);
+  const start = at < 0 ? -1 : s.lastIndexOf('"individual":[', at);
+  if (start < 0) return null;
+  const rows: PlanetMap['rows'] = {};
+  for (const m of s.slice(start, at).matchAll(/\{"brawler":"([^"]{1,40})","wr":([\d.]+),"ur":([\d.]+)/g)) rows[squash(m[1])] = { wr: Math.round(Number(m[2]) * 10) / 1000, ur: Math.round(Number(m[3]) * 10) / 1000 };
+  const latest = /"latest_match_time":(\d{9,})/.exec(s.slice(at, at + 400));
+  return Object.keys(rows).length >= 40 ? { matches, latest: latest ? Number(latest[1]) * 1000 : null, rows } : null;
 }
 
 /** The official Korean name of a ranked map, from the title of its page on brawlstats.org. */

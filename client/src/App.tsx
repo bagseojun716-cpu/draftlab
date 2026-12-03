@@ -94,7 +94,7 @@ export default function App() {
           {problem && <p className="error small">{problem}</p>}
           {tab === 'home' && (
             <ErrorBoundary>
-              <HomePage />
+              <HomePage status={status} />
             </ErrorBoundary>
           )}
           {/* Kept mounted: leaving the tab must not cut the screen share or the phone. */}

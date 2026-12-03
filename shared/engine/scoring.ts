@@ -4,6 +4,7 @@
  * the same thing for every part. A part with nothing to say (no allies yet) gives its weight to the others.
  */
 import type { Brawler, Role } from '../types.ts';
+import type { PlanetMap } from '../meta/siteParse.ts';
 import { SOMEONE_COUNTERS, SOMEONE_MODES, SOMEONE_TIERS } from '../meta/someone.ts';
 import { siteFacts } from './facts.ts';
 import { type Ctx, logit, type MetaModel } from './model.ts';
@@ -116,7 +117,12 @@ export interface Scored {
   threats: { key: string; value: number }[];
   mapRate: number;
   mapGames: number;
+  /** Brawl Planet's ranked figures for this brawler on this map, when they were read. */
+  planet: { rate: number; games: number; z: number } | null;
 }
+
+/** Brawl Planet figures count for a brawler from this many ranked games on the map. */
+const PLANET_MIN_GAMES = 300;
 
 export function scorePicks(
   model: MetaModel,
@@ -138,6 +144,9 @@ export function scorePicks(
 
   const roles = roleOnMap(model, roster, ctx);
   const upPages = siteFacts('brawlup-modes');
+  const planet = ctx.map ? (siteFacts('brawlplanet-map').get(ctx.map) as PlanetMap | undefined) : undefined;
+  const rawPlanet = new Map<string, number>();
+  const planetGames = new Map<string, number>();
   const rawEnemy = new Map<string, number>();
   const rawMapOwn = new Map<string, number>();
   const rawMapRole = new Map<string, number>();
@@ -161,6 +170,12 @@ export function scorePicks(
     detail.set(k, { versus, threats: oppLeft ? threats : [] });
 
     rawMapOwn.set(k, model.adv(k, ctx));
+    const pr = planet?.rows[k];
+    const pg = pr ? Math.round(planet!.matches * pr.ur) : 0;
+    if (pr && pg >= PLANET_MIN_GAMES) {
+      rawPlanet.set(k, logit(Math.min(0.85, Math.max(0.15, pr.wr))));
+      planetGames.set(k, pg);
+    }
     rawMapRole.set(k, roles.get(role.get(k) ?? 'unknown')?.edge ?? 0);
     const m = ctx.mode ? upPages.get(k)?.modes?.[ctx.mode] : undefined;
     const site = m && m.games >= 30 ? logit(Math.min(0.9, Math.max(0.1, (m.win * m.games + 25) / (m.games + 50)))) : 0;
@@ -172,8 +187,20 @@ export function scorePicks(
   const zOwn = zscores(rawMapOwn);
   const zRole = zscores(rawMapRole);
   const zSite = zscores(rawMapSite);
+  const zPlanet = zscores(rawPlanet);
   // Map: our ranked win rate on the map 60%, role fit on the map 20%, mode results from brawl-up and SOMEONE 20%.
-  const zMap = zscores(new Map(available.map((k) => [k, 0.6 * zOwn.get(k)! + 0.2 * zRole.get(k)! + 0.2 * zSite.get(k)!])));
+  // With Brawl Planet's far larger ranked sample of the same map: ours 35%, theirs 35%, role 15%, modes 15%.
+  const withPlanet = rawPlanet.size >= 20;
+  const zMap = zscores(
+    new Map(
+      available.map((k) => [
+        k,
+        withPlanet
+          ? 0.35 * zOwn.get(k)! + 0.35 * (zPlanet.get(k) ?? 0) + 0.15 * zRole.get(k)! + 0.15 * zSite.get(k)!
+          : 0.6 * zOwn.get(k)! + 0.2 * zRole.get(k)! + 0.2 * zSite.get(k)!,
+      ]),
+    ),
+  );
   const zSyn = team.length ? zscores(rawSyn) : new Map<string, number>();
 
   const used: Part[] = ['enemy', 'map', 'meta', ...(team.length ? (['synergy'] as Part[]) : [])];
@@ -193,6 +220,7 @@ export function scorePicks(
         ...detail.get(k)!,
         mapRate: model.wrMap(k, ctx),
         mapGames: model.sample(k, ctx),
+        planet: withPlanet && zPlanet.has(k) ? { rate: planet!.rows[k].wr, games: planetGames.get(k)!, z: zPlanet.get(k)! } : null,
       };
     })
     .sort((x, y) => y.score - x.score);

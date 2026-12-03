@@ -13,7 +13,7 @@ import { addMatches } from '../../../shared/engine/stats.ts';
 import { BUFFIE_BRAWLERS } from '../../../shared/meta/buffies.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
 import { getLang, learnKorean, t } from '../../../shared/i18n.ts';
-import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, parseMapTitle, squash } from '../../../shared/meta/siteParse.ts';
+import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, parseMapTitle, parsePlanetMap, type PlanetMap, planetSlug, squash } from '../../../shared/meta/siteParse.ts';
 import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, someoneVideos } from '../../../shared/meta/someone.ts';
 import type { Brawler, MetaSources, Role, Settings, Status } from '../../../shared/types.ts';
 import type { Api, UserMatch } from './api.ts';
@@ -122,8 +122,10 @@ interface SiteStore {
   bs: Record<string, number>;
   slugs: Record<string, string>;
   pages: Record<string, { t: number; d: unknown }>;
+  /** Brawl Planet's ranked table of each map drafted on (roster keys), or null when the page had none. */
+  planet: Record<string, { t: number; d: PlanetMap | null }>;
 }
-const site: SiteStore = { t: {}, up: {}, bs: {}, slugs: {}, pages: {}, ...load<Partial<SiteStore>>('draftlab.sites', {}) };
+const site: SiteStore = { t: {}, up: {}, bs: {}, slugs: {}, pages: {}, planet: {}, ...load<Partial<SiteStore>>('draftlab.sites', {}) };
 const siteState = { running: false, errors: [] as string[] };
 const siteName = (k: string) => squash(k === 'RUFFS' ? 'COL RUFFS' : k);
 
@@ -133,6 +135,7 @@ provideFacts({
     if (s === 'brawlstats-tier') return new Map(Object.entries(site.bs));
     // Pages are only fetched for brawlers that were picked, so their mode results cannot be compared across everyone.
     if (s === 'brawlup-page') return new Map(Object.entries(site.pages).map(([k, v]) => [k, v.d]));
+    if (s === 'brawlplanet-map') return new Map(Object.entries(site.planet).flatMap(([m, v]) => (v.d ? [[m, v.d] as const] : [])));
     return new Map();
   },
   abilities: (k) => unpackAbilities(world!.bundle, k),
@@ -211,6 +214,30 @@ async function koreanMapNames(maps: [string, string][]) {
   }
 }
 
+/**
+ * Brawl Planet's ranked table for the map being drafted: one page, at most once a day per map, and only for maps
+ * actually drafted on (a page is about half a megabyte). Read for this player's own advice only, never passed on.
+ */
+const planetBusy = new Set<string>();
+async function planetOf(map: string | null, mode: string | null): Promise<void> {
+  const old = map ? site.planet[map] : undefined;
+  if (!native() || !map || !mode || !world || planetBusy.has(map) || (old && Date.now() - old.t < DAY)) return;
+  planetBusy.add(map);
+  try {
+    const p = parsePlanetMap(await sitePage(`https://www.brawlplanet.com/maps/${planetSlug(map, mode)}`));
+    const byName = new Map(world.roster.flatMap((b) => [[squash(b.key), b.key] as const, [siteName(b.key), b.key] as const]));
+    const rows = p ? Object.fromEntries(Object.entries(p.rows).flatMap(([k, v]) => (byName.has(k) ? [[byName.get(k)!, v] as const] : []))) : {};
+    site.planet[map] = { t: Date.now(), d: p && Object.keys(rows).length >= 40 ? { ...p, rows } : (old?.d ?? null) };
+    site.t['brawlplanet-map'] = Date.now();
+  } catch {
+    // Tried again tomorrow; what was read before stays.
+    site.planet[map] = { t: Date.now(), d: old?.d ?? null };
+  } finally {
+    planetBusy.delete(map);
+    save('draftlab.sites', site);
+  }
+}
+
 /** The recommended build of one brawler, kept for a week. */
 async function sitePageOf(key: string): Promise<void> {
   const slug = site.slugs[siteName(key)];
@@ -261,6 +288,8 @@ export const localApi: Api = {
     const w = await open();
     void update();
     const ctx = ctxOf(w, state.mode, state.map);
+    // The map's Brawl Planet table is read when the map is first drafted on; never wait long for it.
+    await Promise.race([planetOf(ctx.map, ctx.mode), new Promise((r) => setTimeout(r, 1500))]);
     return analyzeDraft(w.model, w.roster, state, ctx, mains, sum(w, ctx), inventory, owner);
   },
   loadout: async (b) => {
@@ -312,6 +341,14 @@ export const localApi: Api = {
           { source: 'brawlup-tier', label: t('brawl-up.com 메타 지수', 'brawl-up.com meta index'), url: 'https://brawl-up.com/tierlist', t: site.t['brawlup-tier'] ?? null, n: Object.keys(site.up).length },
           { source: 'brawlup-page', label: t('brawl-up.com 추천 세팅 (고른 브롤러만)', 'brawl-up.com builds (picked brawlers only)'), url: 'https://brawl-up.com/tierlist', t: Math.max(0, ...Object.values(site.pages).map((p) => p.t)) || null, n: Object.keys(site.pages).length },
           { source: 'brawlstats-tier', label: t('brawlstats.org 경쟁전 티어', 'brawlstats.org ranked tiers'), url: 'https://brawlstats.org/tier', t: site.t['brawlstats-tier'] ?? null, n: Object.keys(site.bs).length },
+          {
+            source: 'brawlplanet-map',
+            label: t('Brawl Planet 경쟁전 맵 통계 (드래프트한 맵만)', 'Brawl Planet ranked map stats (maps drafted on)'),
+            url: 'https://www.brawlplanet.com/powerleague',
+            t: site.t['brawlplanet-map'] ?? null,
+            n: 0,
+            maps: Object.values(site.planet).filter((v) => v.d).length,
+          },
           {
             source: 'pro',
             label: t('Liquipedia 프로 대회 밴픽 (CC BY-SA 3.0)', 'Liquipedia pro tournament picks and bans (CC BY-SA 3.0)'),
