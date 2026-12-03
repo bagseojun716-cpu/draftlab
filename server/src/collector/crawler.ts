@@ -17,7 +17,7 @@ import {
 } from '../db.ts';
 import { refreshModel } from '../engine/service.ts';
 import { parsePlayer } from '../../../shared/engine/inventory.ts';
-import { type ApiBattleItem, bsApi, BsApiError } from './bsApi.ts';
+import { type ApiBattleItem, apiStats, bsApi, BsApiError } from './bsApi.ts';
 
 const MAX_PLAYERS = 30_000;
 const ROSTER_SYNC_MS = 12 * 3600_000;
@@ -111,12 +111,13 @@ async function syncRoster() {
   state.lastRosterSync = Date.now();
 }
 
+/** The top players of every listed country start the queue; only their tags are kept, and only until the run ends. */
 async function syncLeaderboards() {
-  const ins = db.prepare('INSERT OR IGNORE INTO players (tag, name, added_at) VALUES (?, ?, ?)');
-  for (const c of config.crawlCountries) {
-    const { items } = await bsApi.topPlayers(c);
-    for (const p of items ?? []) ins.run(p.tag, p.name, Date.now());
-  }
+  const ins = db.prepare('INSERT OR IGNORE INTO players (tag, added_at) VALUES (?, ?)');
+  const boards = await Promise.all(config.crawlCountries.map((c) => bsApi.topPlayers(c).catch(() => ({ items: [] }))));
+  tx(() => {
+    for (const { items } of boards) for (const p of items ?? []) ins.run(p.tag, Date.now());
+  });
   state.lastLeaderboardSync = Date.now();
 }
 
@@ -147,16 +148,24 @@ export async function runCollector(): Promise<RunInfo> {
     if (known < 50 || Date.now() - state.lastLeaderboardSync > LEADERBOARD_SYNC_MS) await syncLeaderboards();
 
     const { includeTrophy } = getSettings();
+    // Never-read players first, the ones met in the highest ranked games before the others; ties in random order,
+    // so the leaderboards of different countries mix.
     const batch = db
-      .prepare('SELECT tag FROM players ORDER BY last_crawled ASC LIMIT ?')
+      .prepare('SELECT tag FROM players ORDER BY (last_crawled > 0), level DESC, last_crawled ASC, random() LIMIT ?')
       .all(config.crawlPlayersPerRun) as { tag: string }[];
-    const addPlayer = db.prepare('INSERT OR IGNORE INTO players (tag, name, added_at) VALUES (?, ?, ?)');
+    const addPlayer = db.prepare(
+      'INSERT INTO players (tag, added_at, level) VALUES (?, ?, ?) ON CONFLICT(tag) DO UPDATE SET level = max(level, excluded.level)',
+    );
     const markDone = db.prepare('UPDATE players SET last_crawled = ?, fails = 0 WHERE tag = ?');
     const markFail = db.prepare('UPDATE players SET last_crawled = ?, fails = fails + 1 WHERE tag = ?');
     const dropDead = db.prepare('DELETE FROM players WHERE fails >= 3');
     let playerCount = known;
 
-    for (const { tag } of batch) {
+    const before = apiStats();
+    const began = Date.now();
+    let fatal: Error | null = null;
+    let next = 0;
+    const readOne = async (tag: string) => {
       try {
         const { items } = await bsApi.battlelog(tag);
         run.players++;
@@ -166,10 +175,10 @@ export async function runCollector(): Promise<RunInfo> {
             if (!m) continue;
             touchMap(m.map, m.mode, m.ts);
             if (insertMatch(m)) run.newMatches++;
-            // Snowball: players met in ranked games join the queue.
+            // Snowball: players met in ranked games join the queue (their tag only), stronger games first.
             if (m.source === 'ranked' && playerCount < MAX_PLAYERS) {
               for (const p of item.battle.teams!.flat()) {
-                if (addPlayer.run(p.tag, p.name, Date.now()).changes) playerCount++;
+                if (addPlayer.run(p.tag, Date.now(), m.avgLevel ?? 0).changes) playerCount++;
               }
             }
           }
@@ -178,16 +187,24 @@ export async function runCollector(): Promise<RunInfo> {
       } catch (e) {
         run.errors++;
         if (e instanceof BsApiError && (e.status === 403 || e.status === 401)) {
-          throw new Error(t(`API 인증 실패 (${e.reason || e.status}): 토큰 또는 허용 IP를 확인하세요.`, `API sign-in failed (${e.reason || e.status}): check the token or the allowed IP.`));
-        }
-        if (e instanceof BsApiError && e.status === 429) {
-          await new Promise((r) => setTimeout(r, 5000));
+          fatal = new Error(t(`API 인증 실패 (${e.reason || e.status}): 토큰 또는 허용 IP를 확인하세요.`, `API sign-in failed (${e.reason || e.status}): check the token or the allowed IP.`));
         }
         markFail.run(Date.now(), tag);
       }
-    }
+    };
+    // A few requests wait for their answers at once; the API client keeps them all to one pace.
+    const worker = async () => {
+      while (!fatal && next < batch.length) await readOne(batch[next++].tag);
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(16, config.crawlConcurrency)) }, worker));
+    if (fatal) throw fatal;
     dropDead.run();
-    run.message = t(`플레이어 ${run.players}명, 새 경기 ${run.newMatches}개`, `${run.players} players, ${run.newMatches} new matches`);
+    const after = apiStats();
+    const secs = Math.max(1, (Date.now() - began) / 1000);
+    run.message = t(
+      `플레이어 ${run.players}명, 새 경기 ${run.newMatches}개 · 초당 ${((after.calls - before.calls) / secs).toFixed(1)}회 요청 · 과부하 응답 ${after.throttled - before.throttled}번`,
+      `${run.players} players, ${run.newMatches} new matches · ${((after.calls - before.calls) / secs).toFixed(1)} requests a second · ${after.throttled - before.throttled} busy answers`,
+    );
   } catch (e) {
     run.message = e instanceof Error ? e.message : String(e);
     run.errors++;

@@ -26,6 +26,10 @@ export const config = {
   crawlIntervalMin: num(process.env.CRAWL_INTERVAL_MIN, 15),
   /** Battle logs fetched per collection run. */
   crawlPlayersPerRun: num(process.env.CRAWL_PLAYERS_PER_RUN, 150),
+  /** Requests to the API waiting for an answer at the same time while collecting. */
+  crawlConcurrency: num(process.env.CRAWL_CONCURRENCY, 4),
+  /** At most this many API requests a second, all of them together (it slows down by itself when the API is busy). */
+  crawlRate: num(process.env.CRAWL_RATE, 8),
   /** Countries whose leaderboards seed the player queue ("global" is the world board). */
   crawlCountries: (process.env.CRAWL_COUNTRIES ?? 'global,KR').split(',').map((s) => s.trim()).filter(Boolean),
   /** Battle types counted as ranked draft games. */

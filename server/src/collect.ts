@@ -7,7 +7,8 @@
 import { runCollector } from './collector/crawler.ts';
 import { db, matchCounts } from './db.ts';
 
-const minutes = Number(process.argv[2] ?? 20);
+// Within the job's hour, whatever was asked for.
+const minutes = Math.min(50, Math.max(1, Number(process.argv[2]) || 20));
 const stopAt = Date.now() + minutes * 60_000;
 let added = 0;
 let failed = '';

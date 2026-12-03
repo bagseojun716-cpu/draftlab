@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS crawl_log (
 {
   const cols = (db.prepare('PRAGMA table_info(templates)').all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes('kind')) db.exec("ALTER TABLE templates ADD COLUMN kind TEXT NOT NULL DEFAULT 'pick'");
+  // The highest ranked level a queued player was seen at: stronger players are read first.
+  const pcols = (db.prepare('PRAGMA table_info(players)').all() as { name: string }[]).map((c) => c.name);
+  if (!pcols.includes('level')) db.exec('ALTER TABLE players ADD COLUMN level REAL NOT NULL DEFAULT 0');
 }
 
 db.exec(`

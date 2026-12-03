@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: '23 */6 * * *'
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: 새 경기를 모으는 시간(분)
+        default: '20'
 permissions:
   contents: read
 concurrency:
@@ -15,6 +19,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Only to delete this workflow's older match caches.
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -34,6 +42,13 @@ jobs:
           BRAWLSTARS_API_TOKEN: ${{ secrets.BRAWLSTARS_API_TOKEN }}
           BRAWLSTARS_API_URL: ${{ vars.BRAWLSTARS_API_URL || 'https://bsproxy.royaleapi.dev/v1' }}
           CRAWL_PLAYERS_PER_RUN: 400
+          # Six requests in flight, never more than 12 a second together (16 went through without a refusal when tried
+          # straight against the official API); it slows down by itself when told to. Repository variables change both.
+          CRAWL_CONCURRENCY: ${{ vars.CRAWL_CONCURRENCY || '6' }}
+          CRAWL_RATE: ${{ vars.CRAWL_RATE || '12' }}
+          # Leaderboards that start each run; the run then follows the players met in ranked games.
+          CRAWL_COUNTRIES: global,KR,JP,TW,US,CA,BR,MX,AR,DE,FR,ES,IT,GB,PL,TR,ID,PH
+          MINUTES: ${{ inputs.minutes || '20' }}
           DB_PATH: ${{ github.workspace }}/ci-data/matches.db
         run: |
           if [ -z "$BRAWLSTARS_API_TOKEN" ]; then
@@ -41,8 +56,7 @@ jobs:
             exit 0
           fi
           mkdir -p ci-data
-          # The proxy is a free service shared by fans: a few minutes are plenty.
-          npm run collect -w server -- 5
+          npm run collect -w server -- "$MINUTES"
       # Picks and bans at top-tier tournaments, from LiquipediaDB (a key requested from Liquipedia; CC-BY-SA 3.0).
       - name: 대회 밴픽 모으기
         if: github.event_name != 'push'
@@ -59,6 +73,15 @@ jobs:
         with:
           path: ci-data
           key: matches-${{ github.run_id }}
+      # Each run saves a new cache; the two newest are enough.
+      - name: 지난 캐시 지우기
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key matches- --sort created_at --order desc --limit 100 --json id --jq '.[2:][].id' |
+            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY"; done
       - name: 자료 만들기
         if: hashFiles('ci-data/matches.db') != ''
         env:
