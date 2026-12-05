@@ -65,11 +65,14 @@ class OverlayService : Service() {
 
     @Volatile private var frame: ByteArray? = null
     @Volatile private var busySince = 0L
+    /** Set once this service itself is ending, so that Android ending the reading can be told apart. */
+    private var quitting = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
+            quitting = true
             stopSelf()
             return START_NOT_STICKY
         }
@@ -98,8 +101,16 @@ class OverlayService : Service() {
         val p = getSystemService(MediaProjectionManager::class.java).getMediaProjection(result, data)
         projection = p
         p.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() = stopSelf()
+            // Android ended the reading: a screen recording or another app's screen share took over (only one app
+            // may read the screen at a time), or the player stopped it from the status bar. Say so instead of
+            // vanishing, and offer to start again.
+            override fun onStop() {
+                if (!quitting) stoppedFromOutside()
+                quitting = true
+                stopSelf()
+            }
         }, main)
+        getSystemService(NotificationManager::class.java).cancel(NOTICE_ID)
         val (w, h) = captureSize()
         val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         reader = r
@@ -111,6 +122,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        quitting = true
         running = false
         if (projection != null) displays.unregisterDisplayListener(rotation)
         screen?.release()
@@ -210,7 +222,7 @@ class OverlayService : Service() {
             if (isDraft) {
                 misses = 0
                 draft = true
-            } else if (draft && ++misses >= 3) {
+            } else if (draft && ++misses >= GONE_AFTER) {
                 draft = false
                 frame = null
                 call("window.__onGone && window.__onGone()")
@@ -232,6 +244,30 @@ class OverlayService : Service() {
 
     private fun call(js: String) = main.post { web?.evaluateJavascript(js, null) }
 
+    private fun stoppedFromOutside() {
+        val text = Lang.of(this)
+        Toast.makeText(this, text.getString(R.string.stopped_toast), Toast.LENGTH_LONG).show()
+        val m = getSystemService(NotificationManager::class.java)
+        m.createNotificationChannel(NotificationChannel("notice", text.getString(R.string.notice_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        val again = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java).setAction(MainActivity.RESTART).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        m.notify(
+            NOTICE_ID,
+            Notification.Builder(this, "notice")
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(text.getString(R.string.stopped_title))
+                .setContentText(text.getString(R.string.stopped_text))
+                .setStyle(Notification.BigTextStyle().bigText(text.getString(R.string.stopped_text)))
+                .setContentIntent(again)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     // ---------- the window ----------
     private val density get() = resources.displayMetrics.density
 
@@ -239,7 +275,7 @@ class OverlayService : Service() {
         val themed = ContextThemeWrapper(this, R.style.App)
         val view = WebView(themed)
         view.setBackgroundColor(Color.TRANSPARENT)
-        Web.setUp(view, { frame }, { null }, { })
+        Web.setUp(view, { frame }, { null }, { }, ::rebuildWindow)
         view.addJavascriptInterface(Bridge(), "DraftNative")
         view.isVerticalScrollBarEnabled = false
         web = view
@@ -252,6 +288,18 @@ class OverlayService : Service() {
         params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         windows.addView(box, params)
         view.loadUrl(Web.OVERLAY)
+    }
+
+    /** The window's page process was ended by Android: a new window, so the advice comes back by itself. */
+    private fun rebuildWindow() {
+        main.post {
+            holder?.let { runCatching { windows.removeView(it) } }
+            web?.destroy()
+            web = null
+            holder = null
+            busySince = 0L
+            if (!quitting) showWindow()
+        }
     }
 
     private var kind = "bar"
@@ -379,7 +427,10 @@ class OverlayService : Service() {
         fun start() = Unit
 
         @JavascriptInterface
-        fun stop() = main.post { stopSelf() }.let { }
+        fun stop() = main.post {
+            quitting = true
+            stopSelf()
+        }.let { }
 
         @JavascriptInterface
         fun openUrl(url: String) = Unit
@@ -414,6 +465,9 @@ class OverlayService : Service() {
         private const val DRAFT_EVERY_MS = 380L
         private const val IDLE_EVERY_MS = 1200L
         private const val BUSY_LIMIT_MS = 5000L
+        /** Looks in a row without the draft screen before the window goes: a popup or an emote may cover it for a moment. */
+        private const val GONE_AFTER = 5
+        private const val NOTICE_ID = 2
         /** In units of a screen 900 high. */
         private const val CLEAR_LEFT = 712
         private const val CLEAR_TOP = 100

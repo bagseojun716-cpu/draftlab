@@ -28,6 +28,8 @@ const PREP_SHOW_MS = 32_000;
 const NEW_DRAFT_MS = 45_000;
 /** The list never stays over the brawlers for longer than this without being touched. */
 const OPEN_MS = 12_000;
+/** Frames in a row without the draft screen before the window goes (about 1.5 s at the app's pace). */
+const MISSES_TO_LEAVE = 4;
 const CONSONANTS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'];
 const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
@@ -75,6 +77,8 @@ export function Overlay() {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     let wasDraft = false;
     let left = 0;
+    // Frames in a row the page did not see the draft in: a single one (a popup, a transition) must not hide the window.
+    let misses = 0;
     const leave = () => {
       if (wasDraft) setLeftAt((left = Date.now()));
       wasDraft = false;
@@ -92,6 +96,7 @@ export function Overlay() {
         bmp.close();
         const r = reader.current?.read(canvas, { live: true });
         if (r?.draft) {
+          misses = 0;
           if (!wasDraft) {
             setClosed(false);
             setOpen(false);
@@ -102,7 +107,7 @@ export function Overlay() {
           setScreen(true);
           setResults(r.results.map((x) => ({ ...x, thumb: r.thumb(x.slot.id) })));
           if (r.snapshot) snap.current(r.snapshot);
-        } else if (r) leave();
+        } else if (r && ++misses >= MISSES_TO_LEAVE) leave();
       } catch (e) {
         setProblem((e as Error).message);
       } finally {
@@ -110,6 +115,7 @@ export function Overlay() {
       }
     };
     window.__onGone = () => {
+      misses = 0;
       reader.current?.clear();
       leave();
     };

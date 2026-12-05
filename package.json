@@ -1,6 +1,6 @@
 {
   "name": "draftlab",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "Brawl Stars ranked draft (pick/ban) assistant",
   "workspaces": [

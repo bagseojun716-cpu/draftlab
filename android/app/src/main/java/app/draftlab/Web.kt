@@ -7,6 +7,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -30,7 +31,7 @@ object Web {
     )
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun setUp(view: WebView, frame: () -> ByteArray?, apiKey: () -> String?, onLink: (Uri) -> Unit) {
+    fun setUp(view: WebView, frame: () -> ByteArray?, apiKey: () -> String?, onLink: (Uri) -> Unit, onCrash: () -> Unit = {}) {
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -49,6 +50,13 @@ object Web {
                     "/__site" -> site(r.url.getQueryParameter("url").orEmpty())
                     else -> asset(view.context, path.trimStart('/').ifEmpty { "index.html" })
                 }
+            }
+
+            // Android may end the page's process when memory runs low (a game and a recording use a lot). The WebView
+            // is then dead: say so instead of letting it take the whole app down, and let the owner build a new one.
+            override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                onCrash()
+                return true
             }
 
             // Only the app's own pages are ever shown here; everything else opens in the browser.

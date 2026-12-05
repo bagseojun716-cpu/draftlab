@@ -7,4 +7,8 @@
     <string name="stop">끄기</string>
     <string name="denied">화면 캡처를 허용해야 픽 화면을 읽을 수 있어요</string>
     <string name="failed">화면을 읽지 못했어요. 다시 시작해 주세요</string>
+    <string name="notice_channel">화면 읽기 멈춤 알림</string>
+    <string name="stopped_title">게임 화면 읽기가 멈췄어요</string>
+    <string name="stopped_text">안드로이드는 한 번에 한 앱만 화면을 읽게 해서, 폰 화면 녹화나 다른 앱의 화면 공유가 켜지면 DraftLab이 멈춰요. 상태 표시줄에서 공유를 끈 경우에도 멈춰요. 눌러서 다시 시작하세요.</string>
+    <string name="stopped_toast">DraftLab 화면 읽기가 멈췄어요. 알림을 눌러 다시 시작할 수 있어요</string>
 </resources>

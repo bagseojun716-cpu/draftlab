@@ -26,7 +26,7 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.setBackgroundColor(getColor(R.color.base))
         // The page may show the last ban/pick screen the window over the game has read.
-        Web.setUp(web, { OverlayService.lastFrame }, ::apiKey, ::open)
+        Web.setUp(web, { OverlayService.lastFrame }, ::apiKey, ::open) { runOnUiThread(::recreate) }
         web.addJavascriptInterface(Bridge(), "DraftNative")
         // The window is drawn from edge to edge (always so from Android 15). A WebView ignores its own
         // padding, so it sits in a frame that keeps it clear of the status bar, the cut-out and the navigation bar.
@@ -43,6 +43,21 @@ class MainActivity : Activity() {
         }
         web.loadUrl(Web.HOME)
         OverlayService.onChange = { runOnUiThread(::tellPage) }
+        restartIfAsked(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        restartIfAsked(intent)
+    }
+
+    /** The "reading stopped" notice was tapped: ask for the screen again straight away. */
+    private fun restartIfAsked(given: Intent?) {
+        val asked = given ?: return
+        if (asked.action != RESTART || OverlayService.running) return
+        // Only once: turning the phone must not ask again.
+        asked.action = null
+        if (Settings.canDrawOverlays(this)) askNotifications()
     }
 
     override fun onDestroy() {
@@ -160,8 +175,9 @@ class MainActivity : Activity() {
         fun frameDone() = Unit
     }
 
-    private companion object {
-        const val ASK_CAPTURE = 1
-        const val ASK_NOTIFY = 2
+    companion object {
+        const val RESTART = "app.draftlab.RESTART"
+        private const val ASK_CAPTURE = 1
+        private const val ASK_NOTIFY = 2
     }
 }

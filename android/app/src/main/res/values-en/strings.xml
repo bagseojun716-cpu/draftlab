@@ -6,4 +6,8 @@
     <string name="stop">Stop</string>
     <string name="denied">Allow screen capture so the pick screen can be read</string>
     <string name="failed">Could not read the screen. Please start again</string>
+    <string name="notice_channel">Screen reading stopped</string>
+    <string name="stopped_title">Game screen reading stopped</string>
+    <string name="stopped_text">Android lets only one app read the screen at a time, so a screen recording or another app\'s screen share stops DraftLab, and so does stopping the share from the status bar. Tap to start again.</string>
+    <string name="stopped_toast">DraftLab stopped reading the screen. Tap its notice to start again</string>
 </resources>
