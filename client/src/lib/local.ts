@@ -2,10 +2,11 @@
  * The app without a server: the same questions the PC server answers, answered in the page from the
  * published statistics bundle. Used by the web page and the Android app.
  */
-import { type Bundle, isBundle, unpackAbilities, unpackRoster, unpackStats } from '../../../shared/engine/bundle.ts';
+import { type Bundle, isBundle, unpackAbilities, unpackRoster, unpackStats, unpackTop } from '../../../shared/engine/bundle.ts';
 import { analyzeDraft } from '../../../shared/engine/draft.ts';
 import { hasBuffies, provideFacts, type SiteSource } from '../../../shared/engine/facts.ts';
 import { loadout } from '../../../shared/engine/loadout.ts';
+import { upgradeAdvice } from '../../../shared/engine/upgrade.ts';
 import { type Ctx, MetaModel } from '../../../shared/engine/model.ts';
 import { META_MIX, WEIGHTS } from '../../../shared/engine/scoring.ts';
 import { brawlerDetail, summarise, tierList } from '../../../shared/engine/service.ts';
@@ -45,6 +46,8 @@ interface World {
   bundle: Bundle;
   roster: Brawler[];
   model: MetaModel;
+  /** Masters-and-up games only, in bundles that carry them. */
+  top: MetaModel | null;
 }
 let world: World | null = null;
 let opening: Promise<World> | null = null;
@@ -59,7 +62,8 @@ function build(bundle: Bundle): World {
     stats,
     load<UserMatch[]>('draftlab.matches', []).map((m) => ({ mode: m.mode, map: m.map, a: [m.a1, m.a2, m.a3], b: [m.b1, m.b2, m.b3], winner: m.winner === 0 ? 0 : 1 })),
   );
-  return (world = { bundle, roster, model: new MetaModel(stats, roster, bundle.calibration.alpha) });
+  const top = unpackTop(bundle);
+  return (world = { bundle, roster, model: new MetaModel(stats, roster, bundle.calibration.alpha), top: top ? new MetaModel(top, roster, bundle.calibration.alpha) : null });
 }
 
 async function read(url: string, fresh = false): Promise<Bundle | null> {
@@ -141,6 +145,7 @@ provideFacts({
   abilities: (k) => unpackAbilities(world!.bundle, k),
   buffies: (k) => (world!.bundle.buffies?.length ? world!.bundle.buffies : BUFFIE_BRAWLERS).includes(k),
   pro: () => (isProStats(world?.bundle.pro) ? world!.bundle.pro : null),
+  top: () => world?.top ?? null,
 });
 
 async function refreshSites(force = false): Promise<string> {
@@ -275,10 +280,11 @@ export const localApi: Api = {
       .map(([name, mode]) => ({ name, mode, games: w.model.stats.mapMatches.get(name) ?? 0 }))
       .sort((a, b) => a.mode.localeCompare(b.mode) || b.games - a.games || a.name.localeCompare(b.name));
   },
-  tier: async (mode, map) => {
+  tier: async (mode, map, top = false) => {
     const w = await open();
     const ctx = ctxOf(w, mode, map);
-    return { rows: tierList(w.model, w.roster, ctx), data: sum(w, ctx), ctx };
+    if (top && w.top) return { rows: tierList(w.top, w.roster, ctx), data: summarise(w.top, ctx, w.top.stats.matches, w.bundle.windowDays, w.bundle.calibration.calibrated), ctx, top: true };
+    return { rows: tierList(w.model, w.roster, ctx), data: sum(w, ctx), ctx, top: false };
   },
   brawler: async (key, mode, map) => {
     const w = await open();
@@ -298,6 +304,11 @@ export const localApi: Api = {
     await Promise.race([Promise.all(b.brawlers.map(sitePageOf)), new Promise((r) => setTimeout(r, 1200))]);
     const ctx = ctxOf(w, b.mode, b.map);
     return b.brawlers.map((k) => loadout(w.roster, k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, b.owned?.[k] ?? (k === b.mine ? b.inventory : null)));
+  },
+  upgrades: async (inventory, mains) => {
+    const w = await open();
+    const maps = [...w.model.stats.mapMatches].filter(([, n]) => n >= 300).map(([m]) => m);
+    return upgradeAdvice(w.model, w.roster, inventory, maps, mains);
   },
   parts: async () => {
     const w = await open();

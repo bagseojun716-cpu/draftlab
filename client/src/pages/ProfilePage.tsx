@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import { Art } from '../components/Art.tsx';
+import { Avatar } from '../components/Avatar.tsx';
 import { Stat } from '../components/Charts.tsx';
 import { ago } from '../App.tsx';
 import { ProfileIcon } from '../components/ProfileIcon.tsx';
 import { Collection, Connect } from './MinePage.tsx';
 import { addFriend, type Friend, loadParty, type Party, removeFriend, toggleFriend } from '../lib/party.ts';
-import { useApp } from '../lib/store.tsx';
+import { api } from '../lib/api.ts';
+import { pct, useApp } from '../lib/store.tsx';
+import type { UpgradePick } from '../../../shared/types.ts';
 
 /** My profile: the game account as the game shows it, the player's brawlers, and the friends in the party. */
 export function ProfilePage() {
@@ -62,6 +65,8 @@ export function ProfilePage() {
       )}
       <Connect bare />
 
+      <UpgradePanel />
+
       <section className="panel">
         <header className="panel-head">
           <h3>{t('브롤러', 'Brawlers')}</h3>
@@ -90,6 +95,66 @@ export function ProfilePage() {
         {t(`${ago(inventory.t)}에 불러옴 · 이 기기에만 저장돼요.`, `Loaded ${ago(inventory.t)} · kept on this device only.`)}
       </p>
     </div>
+  );
+}
+
+/** Which brawler to raise to power 11 next, with the plain figures behind each pick. */
+function UpgradePanel() {
+  const { inventory, mains, name, mapName } = useApp();
+  const [picks, setPicks] = useState<UpgradePick[] | null>(null);
+  useEffect(() => {
+    if (!inventory) return;
+    let on = true;
+    api
+      .upgrades(inventory, mains)
+      .then((p) => on && setPicks(p))
+      .catch(() => on && setPicks(null));
+    return () => {
+      on = false;
+    };
+  }, [inventory, mains]);
+  if (!inventory || !picks) return null;
+  return (
+    <section className="panel upgrade">
+      <header className="panel-head">
+        <h3>{t('다음 만렙 추천', 'Raise to power 11 next')}</h3>
+        <span className="muted small">
+          {t(
+            '파워 11이 아닌 내 브롤러 중 요즘 메타, 지금 경쟁전 맵에서 강한 정도, 승률 순이에요. 선호 브롤러는 더 쳐줘요.',
+            'Your brawlers below power 11, by the current meta, how strong they are on the current ranked maps, and win rate. Ones you like count extra.',
+          )}
+        </span>
+      </header>
+      {picks.length ? (
+        <ol className="upgrades">
+          {picks.map((p, i) => (
+            <li key={p.brawler}>
+              <span className="up-rank">{i + 1}</span>
+              <Avatar k={p.brawler} size={52} />
+              <div className="up-text">
+                <b>
+                  {name(p.brawler)}
+                  {p.liked && <span className="up-liked"> ★</span>}
+                </b>
+                <span className="up-power">{t(`파워 ${p.power} → 11`, `Power ${p.power} → 11`)}</span>
+                <span className="up-figs">
+                  {t(`통산 ${p.games.toLocaleString()}판 · 승률 ${pct(p.winRate)} · 픽률 ${pct(p.pickRate)}`, `${p.games.toLocaleString()} games · ${pct(p.winRate)} won · picked ${pct(p.pickRate)}`)}
+                </span>
+                {p.maps.length > 0 && (
+                  <span className="up-figs">
+                    {t(`강한 맵 ${p.maps.length}개: `, `Strong on ${p.maps.length} maps: `)}
+                    {p.maps.slice(0, 3).map(mapName).join(', ')}
+                    {p.maps.length > 3 && t(` 외 ${p.maps.length - 3}개`, ` and ${p.maps.length - 3} more`)}
+                  </span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="muted">{t('가진 브롤러가 모두 파워 11이에요.', 'All your brawlers are at power 11.')}</p>
+      )}
+    </section>
   );
 }
 

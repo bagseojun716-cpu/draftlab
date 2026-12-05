@@ -471,6 +471,15 @@ export function DataPage({ status, refresh }: { status: Status | null; refresh: 
           </table>
         )}
       </section>
+
+      {/* Supercell's Fan Content Policy asks every fan tool to carry this line; it lives here instead of under every screen. */}
+      <p className="legal">
+        This material is unofficial and is not endorsed by Supercell. For more information see Supercell’s Fan Content Policy:{' '}
+        <a href="https://www.supercell.com/fan-content-policy" target="_blank" rel="noreferrer">
+          www.supercell.com/fan-content-policy
+        </a>
+        . {t('브롤러 그림: Brawlify', 'Brawler pictures: Brawlify')}
+      </p>
     </div>
   );
 }

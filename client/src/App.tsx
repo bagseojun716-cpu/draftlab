@@ -112,14 +112,6 @@ export default function App() {
           )}
           {tab === 'data' && <DataPage status={status} refresh={refresh} />}
         </main>
-        <footer className="foot">
-          This material is unofficial and is not endorsed by Supercell. For more information see Supercell’s Fan Content Policy:{' '}
-          <a href="https://www.supercell.com/fan-content-policy" target="_blank" rel="noreferrer">
-            www.supercell.com/fan-content-policy
-          </a>
-          .{' '}
-          {t('슈퍼셀과 관계없는 팬이 만든 무료 도구예요. 브롤러 그림은 Brawlify CDN에서 불러와요.', 'A free tool made by a fan, not connected to Supercell. Brawler pictures come from the Brawlify CDN.')}
-        </footer>
         <nav className="dock">
           {TABS.map(([id, label, icon]) => (
             <a key={id} href={`#${id}`} className={tab === id ? 'on' : ''}>

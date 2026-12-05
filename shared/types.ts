@@ -46,11 +46,28 @@ export interface DraftState {
 
 export type ReasonKind = 'map' | 'meta' | 'counter' | 'synergy' | 'comp' | 'risk' | 'threat' | 'mains';
 
+/** A brawler worth raising to power 11 next, with the figures behind it. */
+export interface UpgradePick {
+  brawler: string;
+  power: number;
+  score: number;
+  winRate: number;
+  /** Ranked games counted for it, on every map. */
+  games: number;
+  pickRate: number;
+  /** Current ranked maps where it stands out. */
+  maps: string[];
+  /** One the player likes to play. */
+  liked: boolean;
+}
+
 export interface Reason {
   kind: ReasonKind;
   text: string;
   /** Effect on the score in logit units (positive = good for the recommended action). */
   value: number;
+  /** A plain figure (games and win rate): listed before the other reasons, in the order given. */
+  figure?: boolean;
 }
 
 export type ScorePart = 'enemy' | 'map' | 'meta' | 'synergy';

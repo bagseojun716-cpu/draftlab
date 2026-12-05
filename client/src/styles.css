@@ -97,7 +97,7 @@ code { padding: 1px 5px; border-radius: 5px; background: var(--lift); }
 }
 .dock svg { width: 23px; height: 23px; }
 .dock a.on { background: var(--fog); color: var(--deep); font-weight: 600; }
-.foot { margin-top: 46px; font-size: 11.5px; line-height: 1.6; color: var(--fog-2); }
+.legal { margin-top: 8px; font-size: 11px; line-height: 1.6; color: var(--fog-2); }
 .page { display: grid; gap: 26px; margin-top: 8px; }
 .page > *, .draft-left > *, .draft-right > * { min-width: 0; }
 h2 { font: 400 26px/1.15 var(--display); }
@@ -642,7 +642,7 @@ h1.map-title::after { content: ''; display: block; width: 46px; height: 6px; mar
 /* What is selected: cyan. */
 .dock a.on, .chip.active { background: var(--cta); color: var(--cta-ink); }
 /* Links in running text: cyan. */
-.sources a, .foot a, .card a:not(.btn), p a:not(.btn) { color: var(--cta); }
+.sources a, .legal a, .card a:not(.btn), p a:not(.btn) { color: var(--cta); }
 
 /* ---------- charts: purple carries the data, cyan the one in focus, gray the rest ---------- */
 :root {
@@ -737,3 +737,13 @@ h1.map-title::after { content: ''; display: block; width: 46px; height: 6px; mar
 .account.on .account-text small { color: var(--cta); }
 .account-x { display: grid; place-items: center; width: 32px; height: 32px; margin: 0 8px 0 4px; border: 0; border-radius: 50%; background: var(--lift); color: var(--fog-2); }
 .account-x:hover { color: var(--fog); }
+/* my profile: which brawler to raise to power 11 next */
+.upgrades { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.upgrades li { display: grid; grid-template-columns: 1.4em 52px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--lift); }
+.up-rank { font: 400 22px/1 var(--display); color: var(--fog-2); text-align: center; }
+.upgrades li:first-child .up-rank { color: var(--hot); }
+.up-text { display: grid; gap: 2px; min-width: 0; }
+.up-text b { font-size: 15.5px; font-weight: 600; }
+.up-liked { color: var(--cta); }
+.up-power { font-size: 13px; font-weight: 600; color: var(--fog); font-variant-numeric: tabular-nums; }
+.up-figs { font-size: 12.5px; color: var(--fog-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

@@ -17,13 +17,17 @@ export function MetaPage() {
   const [focus, setFocus] = useState<string | null>(null);
   const [detail, setDetail] = useState<BrawlerDetail | null>(null);
   const [view, setView] = useState<'tier' | 'map' | 'table'>('tier');
+  /** Masters-and-up ranked games only; `topShown` says whether the data had them. */
+  const [top, setTop] = useState(false);
+  const [topShown, setTopShown] = useState(false);
 
   useEffect(() => {
-    api.tier(mode, map).then((r) => {
+    api.tier(mode, map, top).then((r) => {
       setRows(r.rows);
       setData(r.data);
+      setTopShown(!!r.top);
     });
-  }, [mode, map]);
+  }, [mode, map, top]);
 
   useEffect(() => {
     if (!focus) return setDetail(null);
@@ -73,6 +77,14 @@ export function MetaPage() {
                 </option>
               ))}
           </select>
+        <div className="seg" role="group" aria-label={t('랭크', 'Rank')}>
+          <button className={!top ? 'on' : ''} onClick={() => setTop(false)}>
+            {t('전체 랭크', 'All ranks')}
+          </button>
+          <button className={top ? 'on' : ''} onClick={() => setTop(true)}>
+            {t('마스터 이상', 'Masters+')}
+          </button>
+        </div>
         <div className="seg">
           <button className={view === 'tier' ? 'on' : ''} onClick={() => setView('tier')}>
             {t('티어표', 'Tiers')}
@@ -90,7 +102,12 @@ export function MetaPage() {
       {data && (
         <>
           <div className="stats">
-            <Stat label={t('분석한 경기', 'Matches analysed')} value={data.mapMatches.toLocaleString()} note={t(`${scope} · 최근 ${data.windowDays}일`, `${scope} · last ${data.windowDays} days`)} />
+            <Stat
+              label={topShown ? t('마스터 이상 경기', 'Masters+ matches') : t('분석한 경기', 'Matches analysed')}
+              value={data.mapMatches.toLocaleString()}
+              note={t(`${scope} · 최근 ${data.windowDays}일`, `${scope} · last ${data.windowDays} days`)}
+              focus={topShown}
+            />
             <Stat label={t('브롤러', 'Brawlers')} value={String(rows.length)} note={t(`S티어 ${rows.filter((r) => r.tier === 'S').length}명`, `${rows.filter((r) => r.tier === 'S').length} in tier S`)} />
             <Stat
               label={t('자료 신뢰도', 'Confidence')}
@@ -99,6 +116,9 @@ export function MetaPage() {
               focus={data.confidence === 'high'}
             />
           </div>
+          {top && !topShown && (
+            <p className="muted small">{t('마스터 이상 자료는 다음 자료 갱신 때부터 보여요. 지금은 전체 랭크예요.', 'Masters+ figures come with the next data update; these are all ranks.')}</p>
+          )}
           {data.confidence === 'heuristic' && (
             <p className="muted small">{t('실제 데이터가 부족해 역할 기반 추정치가 섞여 있습니다.', 'Too few real matches, so estimates from roles are mixed in.')}</p>
           )}

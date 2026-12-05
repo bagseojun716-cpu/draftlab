@@ -13,6 +13,7 @@ import type {
   LoadoutAdvice,
   MetaSources,
   PhoneStatus,
+  UpgradePick,
 } from '../../../shared/types.ts';
 import { provideFacts } from '../../../shared/engine/facts.ts';
 import { getLang, t } from '../../../shared/i18n.ts';
@@ -61,8 +62,9 @@ const serverApi = {
     req(`/brawlers/${encodeURIComponent(key)}`, { method: 'PATCH', json: patch }),
   modes: () => req<Record<string, { ko: string; en: string }>>('/modes'),
   maps: () => req<MapInfo[]>('/maps'),
-  tier: (mode: string | null, map: string | null) =>
-    req<{ rows: TierRow[]; data: DataSummary; ctx: { mode: string | null; map: string | null } }>(`/tier${q({ mode, map })}`),
+  /** With top, Masters-and-up ranked games only (`top` in the answer says whether those totals exist). */
+  tier: (mode: string | null, map: string | null, top = false) =>
+    req<{ rows: TierRow[]; data: DataSummary; ctx: { mode: string | null; map: string | null }; top?: boolean }>(`/tier${q({ mode, map, top: top ? '1' : null })}`),
   brawler: (key: string, mode: string | null, map: string | null) =>
     req<BrawlerDetail>(`/brawler/${encodeURIComponent(key)}${q({ mode, map })}`),
   /** `owner`: the friend whose collection `inventory` is, when the next pick is theirs. */
@@ -85,6 +87,8 @@ const serverApi = {
   /** `owned`: the collection of whoever plays each brawler, when it is known (the player, or a friend). */
   loadout: (b: { brawlers: string[]; map: string | null; mode: string | null; ally: string[]; enemy: string[]; mine?: string | null; inventory?: Inventory | null; owned?: Record<string, Inventory> }) =>
     req<LoadoutAdvice[]>('/loadout', { method: 'POST', json: b }),
+  /** Which of the player's brawlers to raise to power 11 next. */
+  upgrades: (inventory: Inventory, mains: string[]) => req<UpgradePick[]>('/upgrades', { method: 'POST', json: { inventory, mains } }),
   metaSources: () => req<MetaSources>('/meta/sources'),
   refreshMeta: () => req<{ message: string }>('/meta/refresh', { method: 'POST' }),
   phoneStatus: () => req<PhoneStatus>('/phone/status?watching=1'),

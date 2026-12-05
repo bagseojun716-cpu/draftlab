@@ -9,6 +9,7 @@ import { provideFacts } from '../../shared/engine/facts.ts';
 import { cleanTag, type Inventory, parsePlayer } from '../../shared/engine/inventory.ts';
 import { matesFromBattles } from '../../shared/engine/party.ts';
 import { loadout } from '../../shared/engine/loadout.ts';
+import { upgradeAdvice } from '../../shared/engine/upgrade.ts';
 import { META_MIX, WEIGHTS } from '../../shared/engine/scoring.ts';
 import { MODES } from '../../shared/meta/seed.ts';
 import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, someoneVideos } from '../../shared/meta/someone.ts';
@@ -51,7 +52,13 @@ const proNow = () => {
   }
   return proCache.v;
 };
-provideFacts({ site: (s) => siteFacts(s === 'brawlup-modes' ? 'brawlup-page' : s), abilities: getAbilities, buffies: (k) => getBuffies().has(k), pro: proNow });
+provideFacts({
+  site: (s) => siteFacts(s === 'brawlup-modes' ? 'brawlup-page' : s),
+  abilities: getAbilities,
+  buffies: (k) => getBuffies().has(k),
+  pro: proNow,
+  top: () => (getModel().topMatches ? getModel().top : null),
+});
 const proSource = (p: ProStats | null) => ({
   source: 'pro',
   label: t('Liquipedia 프로 대회 밴픽 (CC BY-SA 3.0)', 'Liquipedia pro tournament picks and bans (CC BY-SA 3.0)'),
@@ -141,7 +148,8 @@ app.get('/api/maps', (_req, res) => {
 
 app.get('/api/tier', (req, res) => {
   const ctx = resolveCtx((req.query.mode as string) || null, (req.query.map as string) || null);
-  res.json({ ctx, rows: tierList(ctx), data: summary(ctx) });
+  const top = req.query.top === '1' && getModel().topMatches > 0;
+  res.json({ ctx, rows: tierList(ctx, top), data: summary(ctx, top), top });
 });
 
 app.get('/api/brawler/:key', (req, res) => {
@@ -245,6 +253,19 @@ app.post(
       .parse(req.body);
     const ctx = resolveCtx(b.mode, b.map);
     res.json(b.brawlers.map((k) => loadout(getRoster(), k, ctx.map, ctx.mode, b.ally.filter((a) => a !== k), b.enemy, asInventory(b.owned?.[k]) ?? (k === b.mine ? asInventory(b.inventory) : null))));
+  }),
+);
+
+// ---------- which brawler to raise to power 11 next ----------
+app.post(
+  '/api/upgrades',
+  wrap((req, res) => {
+    const b = z.object({ inventory: z.any(), mains: z.array(z.string().max(40)).max(200).default([]) }).parse(req.body);
+    const inv = asInventory(b.inventory);
+    const { model } = getModel();
+    // Current ranked maps: the ones with enough recent games.
+    const maps = [...model.stats.mapMatches].filter(([, n]) => n >= 300).map(([m]) => m);
+    res.json(inv ? upgradeAdvice(model, getRoster(), inv, maps, b.mains) : []);
   }),
 );
 

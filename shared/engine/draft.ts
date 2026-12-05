@@ -3,11 +3,11 @@ import { brawlerName, t } from '../i18n.ts';
 import type { Brawler, DataSummary, DraftAnalysis, DraftState, MapNote, Reason, Recommendation, TeamNote } from '../types.ts';
 import { describeMap, mapFeature } from '../meta/mapFeatures.ts';
 import { SOMEONE_NOT_FIRST, WORLD_FINALS } from '../meta/someone.ts';
-import { proFacts } from './facts.ts';
+import { proFacts, topFacts } from './facts.ts';
 import { type Inventory, readiness } from './inventory.ts';
 import { loadout } from './loadout.ts';
 import { type Ctx, type MetaModel, sigmoid } from './model.ts';
-import { matchup, metaParts, roleOnMap, type Scored, scorePicks, someoneTier, WEIGHTS, zscores } from './scoring.ts';
+import { matchup, metaParts, roleOnMap, type Scored, scorePicks, WEIGHTS, zscores } from './scoring.ts';
 
 const pct = (p: number) => `${(p * 100).toFixed(1)}%`;
 /** logit delta -> approx. percentage points around 50% */
@@ -32,19 +32,55 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
   const pro = proFacts();
   const proOk = !!pro && pro.games >= 50;
 
+  // Figures first, as they were added (map, every map, Masters+); then the rest by how much they matter.
+  const byFigure = (x: Reason, y: Reason) => Number(!!y.figure) - Number(!!x.figure) || (x.figure ? 0 : Math.abs(y.value) - Math.abs(x.value));
   const reasonsFor = (s: Scored, team: string[]): Reason[] => {
     const out: Reason[] = [];
     const scope = ctx.map ? t('맵', 'Map') : ctx.mode ? t('모드', 'Mode') : t('전체', 'Overall');
+    const overall = !ctx.map && !ctx.mode;
     out.push({
       kind: 'map',
-      text:
-        s.mapGames >= 30
+      text: overall
+        ? t(`통산 ${s.mapGames.toLocaleString()}판 · 승률 ${pct(s.mapRate)}`, `${s.mapGames.toLocaleString()} games · ${pct(s.mapRate)} won`)
+        : s.mapGames >= 30
           ? t(`${scope} 승률 ${pct(s.mapRate)} (${s.mapGames.toLocaleString()}판)`, `${scope} win rate ${pct(s.mapRate)} (${s.mapGames.toLocaleString()} games)`)
           : s.mapGames > 0
             ? t(`${scope} 승률 ${pct(s.mapRate)} (${s.mapGames}판 · 표본 적음)`, `${scope} win rate ${pct(s.mapRate)} (${s.mapGames} games, few)`)
             : t(`${scope} 데이터 없음 · 역할 기반 추정`, `${scope}: no data, estimated from the role`),
       value: s.z.map * s.weights.map,
+      figure: true,
     });
+    // Plain figures rather than whose list a brawler is on: every ranked game we counted, on every map.
+    const all = model.stats.global.get(s.key)?.g ?? 0;
+    if (!overall && all > 0) {
+      const mv = (meta.total.get(s.key) ?? 0) * s.weights.meta * 0.5;
+      out.push({
+        kind: 'meta',
+        text: t(`통산 ${all.toLocaleString()}판 · 승률 ${pct(model.wrGlobal(s.key))}`, `All maps: ${all.toLocaleString()} games · ${pct(model.wrGlobal(s.key))} won`),
+        value: mv >= 0 ? Math.max(0.02, mv) : Math.min(-0.02, mv),
+        figure: true,
+      });
+    }
+    // Masters and up only: on this map when enough of those games were counted, else on every map.
+    const top = topFacts();
+    if (top) {
+      const onMap = overall ? 0 : top.sample(s.key, ctx);
+      const everywhere = top.stats.global.get(s.key)?.g ?? 0;
+      const local = onMap >= 50;
+      const games = local ? onMap : everywhere;
+      if (games >= 50) {
+        const rate = local ? top.wrMap(s.key, ctx) : top.wrGlobal(s.key);
+        const v = (rate - 0.5) * 0.6;
+        out.push({
+          kind: 'meta',
+          text: local
+            ? t(`마스터 이상 · ${scope} 승률 ${pct(rate)} (${games.toLocaleString()}판)`, `Masters+ · ${scope} win rate ${pct(rate)} (${games.toLocaleString()} games)`)
+            : t(`마스터 이상 · 통산 ${games.toLocaleString()}판 · 승률 ${pct(rate)}`, `Masters+ · ${games.toLocaleString()} games · ${pct(rate)} won`),
+          value: v >= 0 ? Math.max(0.03, v) : Math.min(-0.03, v),
+          figure: true,
+        });
+      }
+    }
     if (s.planet && Math.abs(s.planet.z) >= 0.5) {
       const g = s.planet.games >= 10_000 ? t(`${(s.planet.games / 10_000).toFixed(1)}만`, `${Math.round(s.planet.games / 1000)}k`) : s.planet.games.toLocaleString();
       out.push({
@@ -55,7 +91,7 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
     }
     for (const v of s.versus) {
       if (Math.abs(v.value) < 0.06) continue;
-      const how = v.named > 0 ? t(' · 섬원 대처픽', ' · SOMEONE: counter pick') : v.named < 0 ? t(' · 섬원: 불리한 상대', ' · SOMEONE: bad matchup') : v.games >= 20 ? t(` (${v.games}판)`, ` (${v.games} games)`) : t(' (추정)', ' (estimate)');
+      const how = v.games >= 20 ? t(` (${v.games}판)`, ` (${v.games} games)`) : t(' (추정)', ' (estimate)');
       out.push({ kind: 'counter', text: `vs ${ko(v.key)} ${v.value > 0 ? t('유리', 'favoured') : t('불리', 'unfavoured')} ${pp(v.value)}${how}`, value: v.value });
     }
     const proPick = proOk ? pro!.pick[s.key] : undefined;
@@ -69,16 +105,12 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
         value: Math.min(0.2, (proPick[0] / pro!.games) * 0.6),
       });
     }
-    const tier = someoneTier(s.key);
-    if (tier !== null) out.push({ kind: 'meta', text: t(`섬원 ${tier}티어`, `SOMEONE tier ${tier}`), value: (meta.someone.get(s.key) ?? 0) * s.weights.meta * 0.4 });
-    const site = meta.sites.get(s.key);
-    if (site !== undefined && Math.abs(site) >= 0.8) out.push({ kind: 'meta', text: site > 0 ? t('메타 사이트 상위', 'High on meta sites') : t('메타 사이트 하위', 'Low on meta sites'), value: site * s.weights.meta * 0.35 });
     for (const a of team) {
       const syn = model.synergy(s.key, a);
       if (Math.abs(syn) >= 0.08) out.push({ kind: 'synergy', text: t(`${ko(a)} 시너지 ${pp(syn)}`, `Synergy with ${ko(a)} ${pp(syn)}`), value: syn * 0.3 });
     }
     if (s.threats.length && s.threats[0].value < -0.15) out.push({ kind: 'risk', text: t(`남은 카운터: ${s.threats.slice(0, 2).map((x) => ko(x.key)).join(', ')}`, `Counters still open: ${s.threats.slice(0, 2).map((x) => ko(x.key)).join(', ')}`), value: s.threats[0].value * 0.6 });
-    if (picksMade === 0 && SOMEONE_NOT_FIRST.includes(s.key)) out.push({ kind: 'risk', text: t('섬원: 선픽 비추천', 'SOMEONE: not as first pick'), value: -0.2 });
+    if (picksMade === 0 && SOMEONE_NOT_FIRST.includes(s.key)) out.push({ kind: 'risk', text: t('선픽으로는 비추천', 'Not a good first pick'), value: -0.2 });
     if (mainSet.has(s.key)) out.push({ kind: 'mains', text: t('★ 내 선호 브롤러', '★ One I like to play'), value: 0.001 });
     return out;
   };
@@ -93,7 +125,7 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
     sample: s.mapGames,
     expectedWin,
     reasons: reasonsFor(s, team)
-      .sort((x, y) => Math.abs(y.value) - Math.abs(x.value))
+      .sort(byFigure)
       .slice(0, 6),
   });
 
@@ -158,7 +190,7 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
       const own = mainSet.has(k) ? -1.5 : 0;
       if (own) reasons.push({ kind: 'mains', text: t('내 선호 브롤러 (밴 비추천)', 'One I like to play (better not ban)'), value: own });
       const total = 0.4 * (zMap.get(k) ?? 0) + 0.4 * (meta.total.get(k) ?? 0) + 0.2 * (pops.get(k) ?? 0) + vsUs * 1.2 + proBan + own;
-      return { ...toRec(s, []), score: Math.max(0, Math.min(100, 50 + 18 * total)), reasons: reasons.sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 6) };
+      return { ...toRec(s, []), score: Math.max(0, Math.min(100, 50 + 18 * total)), reasons: reasons.sort(byFigure).slice(0, 6) };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, 10);

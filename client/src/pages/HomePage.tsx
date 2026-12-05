@@ -48,9 +48,8 @@ export function HomePage({ status }: { status: Status | null }) {
             </span>
             <div className="hero-text">
               <ul>
-                {top.reasons.slice(0, 3).map((r) => (
-                  <li key={r.text}>{r.text}</li>
-                ))}
+                <li>{t(`통산 ${top.sample.toLocaleString()}판`, `${top.sample.toLocaleString()} games`)}</li>
+                <li>{t(`승률 ${pct(top.mapWinRate)}`, `Win rate ${pct(top.mapWinRate)}`)}</li>
               </ul>
               <p className="hero-num">
                 {top.score.toFixed(0)}

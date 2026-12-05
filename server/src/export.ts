@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Bundle, isBundle, mergeStats, pack, unpackAbilities, unpackRoster, unpackStats } from '../../shared/engine/bundle.ts';
+import { type Bundle, isBundle, mergeStats, pack, TOP_LEVEL, unpackAbilities, unpackRoster, unpackStats, unpackTop } from '../../shared/engine/bundle.ts';
 import { calibrate } from '../../shared/engine/service.ts';
 import { buildStats } from '../../shared/engine/stats.ts';
 import { isProStats, proStats } from '../../shared/meta/pro.ts';
@@ -40,6 +40,10 @@ const merged = roster.map((b) => {
 });
 const stats = buildStats(fresh);
 if (base && addBase) mergeStats(stats, unpackStats(base));
+// Masters and up: the base's own counts plus what is newer, or every collected one when the base has none yet.
+const isTop = (m: { avgLevel: number | null }) => (m.avgLevel ?? 0) >= TOP_LEVEL;
+const baseTop = base && addBase ? unpackTop(base) : null;
+const top = baseTop ? mergeStats(buildStats(newer.filter(isTop)), baseTop) : buildStats(all.filter(isTop));
 const calibration = calibrate(all, merged);
 const maps = new Map([...(base?.maps ?? []), ...getMaps().map((m) => [m.name, m.mode] as [string, string])].filter(([name]) => stats.mapMatches.has(name)));
 const bundle = pack({
@@ -53,6 +57,7 @@ const bundle = pack({
   buffies: [...new Set([...getBuffies(), ...(base?.buffies ?? [])])].sort(),
   calibration: calibration.calibrated || !base ? calibration : base.calibration,
   windowDays,
+  top,
   newest: all.length ? all[all.length - 1].ts : (base?.newest ?? null),
   // Tournaments: the last six months of what has been collected, else what was published before.
   pro: (() => {
@@ -64,4 +69,4 @@ const bundle = pack({
 if (!isBundle(bundle)) throw new Error('자료가 모자라 내보내지 않았습니다.');
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(bundle));
-console.log(`[export] 경기 ${bundle.matches.toLocaleString()}판 (새 경기 ${fresh.length.toLocaleString()}) · 브롤러 ${bundle.roster.length} · 맵 ${bundle.maps.length} · ${(fs.statSync(out).size / 1024).toFixed(0)}KB`);
+console.log(`[export] 경기 ${bundle.matches.toLocaleString()}판 (새 경기 ${fresh.length.toLocaleString()}, 마스터 이상 ${top.matches.toLocaleString()}) · 브롤러 ${bundle.roster.length} · 맵 ${bundle.maps.length} · ${(fs.statSync(out).size / 1024).toFixed(0)}KB`);

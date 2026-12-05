@@ -21,6 +21,8 @@ export interface Bundle {
   buffies?: string[];
   /** Picks and bans at top-tier tournaments (Liquipedia, CC-BY-SA 3.0); missing until it has been collected. */
   pro?: ProStats;
+  /** The same totals for Masters-and-up ranked games only (the six players' average rank TOP_LEVEL or more), without pairs. */
+  top?: { level: number; matches: number; global: number[]; modes: Record<string, [number, number[]]>; mapStats: Record<string, [string, number, number[]]> };
   keys: string[];
   matches: number;
   global: number[];
@@ -40,6 +42,16 @@ function unflat(keys: string[], xs: number[], at = 0): Map<string, GW> {
   return out;
 }
 
+/** Masters and up, by the six players' average ranked level (Masters I is 19, Pro is 22). */
+export const TOP_LEVEL = 19;
+
+const tables = (keys: string[], s: Stats) => ({
+  matches: s.matches,
+  global: flat(keys, s.global),
+  modes: Object.fromEntries([...s.byMode].map(([m, t]) => [m, [s.modeMatches.get(m) ?? 0, flat(keys, t)]])) as Bundle['modes'],
+  mapStats: Object.fromEntries([...s.byMap].map(([m, t]) => [m, [s.mapMode.get(m) ?? '', s.mapMatches.get(m) ?? 0, flat(keys, t)]])) as Bundle['mapStats'],
+});
+
 export interface BundleInput {
   stats: Stats;
   roster: Brawler[];
@@ -50,6 +62,8 @@ export interface BundleInput {
   windowDays: number;
   newest: number | null;
   pro?: ProStats | null;
+  /** Masters-and-up games only. */
+  top?: Stats | null;
 }
 
 export function pack(x: BundleInput): Bundle {
@@ -70,6 +84,7 @@ export function pack(x: BundleInput): Bundle {
     abilities,
     buffies: x.buffies ?? [],
     ...(x.pro ? { pro: x.pro } : {}),
+    ...(x.top?.matches ? { top: { level: TOP_LEVEL, ...tables(keys, x.top) } } : {}),
     keys,
     matches: x.stats.matches,
     global: flat(keys, x.stats.global),
@@ -99,6 +114,25 @@ export function unpackStats(b: Bundle): Stats {
     s.vs.set(k, unflat(keys, b.vs, at));
     s.with.set(k, unflat(keys, b.with, at));
   });
+  return s;
+}
+
+/** The Masters-and-up totals as statistics of their own (no pairs), or null in files made before they were kept. */
+export function unpackTop(b: Bundle): Stats | null {
+  const top = b.top;
+  if (!top?.matches) return null;
+  const s = emptyStats();
+  s.matches = top.matches;
+  s.global = unflat(b.keys, top.global);
+  for (const [m, [n, t]] of Object.entries(top.modes)) {
+    s.modeMatches.set(m, n);
+    s.byMode.set(m, unflat(b.keys, t));
+  }
+  for (const [m, [mode, n, t]] of Object.entries(top.mapStats)) {
+    s.mapMode.set(m, mode);
+    s.mapMatches.set(m, n);
+    s.byMap.set(m, unflat(b.keys, t));
+  }
   return s;
 }
 

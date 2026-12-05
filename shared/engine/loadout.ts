@@ -98,9 +98,9 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
         const why: string[] = [];
         let s: number | null = base ? base[i] : null;
         if (s !== null && sit) s = sit.pick === n ? 0.9 : 0.1;
-        if (sit?.pick === n) why.push(t(`섬원: ${sit.why}`, `SOMEONE: ${sit.en}`));
-        else if (base && base[i] >= 0.7) why.push(t('섬원 기본 선택', 'SOMEONE’s usual choice'));
-        else if (base && base[i] === 0.5) why.push(t('섬원: 둘 다 사용', 'SOMEONE: uses both'));
+        if (sit?.pick === n) why.push(t(sit.why, sit.en));
+        else if (base && base[i] >= 0.7) why.push(t('자주 쓰는 선택', 'The usual choice'));
+        else if (base && base[i] === 0.5) why.push(t('둘 다 써요', 'Both are used'));
         const st = rec ? (squash(rec) === squash(name) ? 1 : 0) : null;
         if (st === 1) why.push(t('brawl-up 추천', 'brawl-up pick'));
         return { name, label: kind === 'sp' ? t(`${n}스타파워`, `Star power ${n}`) : t(`${n}가젯`, `Gadget ${n}`), some: s, site: st, rule: null, why };
@@ -116,9 +116,9 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
     gadget[0].why.push(why);
   };
   // Pairs the channel says belong together, or should not be combined.
-  if (SOMEONE_AVOID.some((a) => a.brawler === key && a.sp === idx(sp[0], 'sp') && a.gadget === idx(gadget[0], 'gadget'))) swapGadget(t('섬원: 이 스타파워와는 다른 가젯을 피함', 'SOMEONE: not this gadget with this star power'));
+  if (SOMEONE_AVOID.some((a) => a.brawler === key && a.sp === idx(sp[0], 'sp') && a.gadget === idx(gadget[0], 'gadget'))) swapGadget(t('이 스타파워와는 다른 가젯을 써요', 'Not this gadget with this star power'));
   const pair = SOMEONE_PAIRS.find((p) => p.brawler === key && p.sp === idx(sp[0], 'sp'));
-  if (pair && idx(gadget[0], 'gadget') !== pair.gadget) swapGadget(t('섬원: 이 스타파워와 함께 쓰는 가젯', 'SOMEONE: the gadget for this star power'));
+  if (pair && idx(gadget[0], 'gadget') !== pair.gadget) swapGadget(t('이 스타파워와 함께 쓰는 가젯', 'The gadget for this star power'));
 
   // ---------- gears ----------
   const few = some ? [...some.few].map((c) => GEAR_CODE[c]) : [];
@@ -134,9 +134,9 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
       const inFew = few.some((x) => real(x) === g);
       const inMany = many.some((x) => real(x) === g);
       const s = some ? (1 - bush) * Number(inFew) + bush * Number(inMany) : null;
-      if (inFew && inMany) why.push(t('섬원: 항상', 'SOMEONE: always'));
-      else if (inMany && bush >= 0.5) why.push(t('섬원: 부시 많은 맵', 'SOMEONE: maps with many bushes'));
-      else if (inFew && bush < 0.5) why.push(t('섬원: 부시 적은 맵', 'SOMEONE: maps with few bushes'));
+      if (inFew && inMany) why.push(t('항상', 'Always'));
+      else if (inMany && bush >= 0.5) why.push(t('부시 많은 맵', 'Maps with many bushes'));
+      else if (inFew && bush < 0.5) why.push(t('부시 적은 맵', 'Maps with few bushes'));
       const st = site ? Number(recGears.includes(squash(g))) : null;
       if (st === 1) why.push(t('brawl-up 추천', 'brawl-up pick'));
       let rule = 0.35;
@@ -177,7 +177,7 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
 
   const video = SOMEONE_VIDEOS.find((v) => v.id === (LOADOUT_SOURCE[key] ?? 'd-_7M5n1iD8'))!;
   const notes: string[] = [...lack];
-  if (!some) notes.push(t('섬원 채널이 아직 다루지 않은 브롤러예요. brawl-up 추천과 맵·상대 조합만으로 골랐어요.', 'SOMEONE has not covered this brawler yet. Chosen from the brawl-up build, the map and the enemy picks only.'));
+  if (!some) notes.push(t('세팅 자료가 적은 브롤러예요. 맵과 상대 조합으로 골랐어요.', 'Little loadout data for this brawler yet: chosen from the map and the enemy picks.'));
   if (!site) notes.push(t('brawl-up 추천 세팅을 아직 받지 못했어요.', 'The brawl-up build has not been fetched yet.'));
   if (map && !f) notes.push(t('이 맵의 부시 자료가 없어 부시를 보통으로 보고 골랐어요.', 'No bush data for this map, so an average amount was assumed.'));
   if (!ab.sp.length) notes.push(t('스타파워·가젯 목록이 아직 없어요 (공식 API 동기화 필요).', 'No list of star powers and gadgets yet (the official API has to be synced).'));

@@ -44,3 +44,23 @@ test('a bundle holds no players and refuses broken files', () => {
   assert.ok(!/#[0-9A-Z]{5,}|"tag"/.test(JSON.stringify(make(play(50)))));
   for (const x of [null, {}, { v: 2 }, { ...make(play(50)), vs: [1] }]) assert.ok(!isBundle(x));
 });
+
+test('Masters-and-up totals travel in the bundle and come back on their own', async () => {
+  const { unpackTop } = await import('../../shared/engine/bundle.ts');
+  const ms = play(300);
+  const top = ms.filter((_, i) => i % 3 === 0);
+  const input = { stats: buildStats(ms), roster, maps: [{ name: 'Safe Zone', mode: 'heist' }], abilities: () => ({ sp: [], gadget: [], gear: [], hyper: [] }), calibration: NOT_CALIBRATED, windowDays: 21, newest: 5 };
+  const b = JSON.parse(JSON.stringify(pack({ ...input, top: buildStats(top) })));
+  assert.ok(isBundle(b));
+  const got = unpackTop(b)!;
+  const want = buildStats(top);
+  assert.equal(got.matches, 100);
+  assert.deepEqual(got.global, want.global);
+  assert.deepEqual(got.byMap.get('Shooting Star'), want.byMap.get('Shooting Star'));
+  assert.equal(got.mapMode.get('Safe Zone'), 'heist');
+  // Pairs are left out to keep the file small.
+  assert.equal(got.vs.size, 0);
+  // Files made before Masters+ totals were kept, or with none of those games, have none.
+  assert.equal(unpackTop(JSON.parse(JSON.stringify(pack(input)))), null);
+  assert.equal(unpackTop(JSON.parse(JSON.stringify(pack({ ...input, top: buildStats([]) })))), null);
+});

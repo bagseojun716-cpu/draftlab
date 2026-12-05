@@ -68,3 +68,25 @@ test("Brawl Planet's figures move the map part of the score", () => {
   assert.equal(other.planet, null);
   provideFacts({ site: () => new Map(), abilities: () => ({ sp: [], gadget: [], gear: [], hyper: [] }), buffies: () => false });
 });
+
+test('Masters-and-up figures show in the pick reasons once they exist', async () => {
+  const { analyzeDraft } = await import('../../shared/engine/draft.ts');
+  const roster: Brawler[] = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((k) => ({ key: k, id: null, name: k, ko: k, role: 'damage' }));
+  const matches = Array.from({ length: 3000 }, (_, i) => {
+    const pick = (o: number) => [0, 1, 2].map((j) => roster[(i * 7 + o + j * 5) % roster.length].key) as [string, string, string];
+    return { id: String(i), ts: i, source: 'ranked', mode: 'gemGrab', map: 'M', a: pick(0), b: pick(13), winner: (i % 2) as 0 | 1, avgLevel: null };
+  });
+  const model = new MetaModel(buildStats(matches), roster);
+  const summary = { matches: 3000, mapMatches: 3000, windowDays: 21, confidence: 'high' as const, calibrated: false };
+  const state = { mode: 'gemGrab', map: 'M', phase: 'pick' as const, firstPick: 'ally' as const, bans: [], ally: [], enemy: [] };
+  const facts = { site: () => new Map(), abilities: () => ({ sp: [], gadget: [], gear: [], hyper: [] }), buffies: () => false };
+  const texts = () => analyzeDraft(model, roster, state, { mode: 'gemGrab', map: 'M' }, [], summary).pickRecs.flatMap((r) => r.reasons.map((x) => x.text));
+  provideFacts(facts);
+  assert.ok(!texts().some((x) => /마스터|Masters/.test(x)));
+  provideFacts({ ...facts, top: () => model });
+  assert.ok(texts().some((x) => /마스터 이상|Masters\+/.test(x)));
+  // Plain figures, no source names.
+  assert.ok(texts().some((x) => /통산|All maps/.test(x)));
+  assert.ok(!texts().some((x) => /섬원|SOMEONE/.test(x)));
+  provideFacts(facts);
+});

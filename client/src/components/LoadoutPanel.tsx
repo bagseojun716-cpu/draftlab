@@ -100,12 +100,6 @@ export function LoadoutPanel({
             )}
             <p>
               {d.bush && t(`부시 ${d.bush.percent}%인 맵. `, `A map with ${d.bush.percent}% bushes. `)}
-              {d.sp[0] && t(`스타파워·가젯은 ${mix(d.sp[0])}, 기어는 ${d.gears[0] ? mix(d.gears[0]) : '자료 없음'}. `, `Star power and gadget: ${mix(d.sp[0])}; gears: ${d.gears[0] ? mix(d.gears[0]) : 'no data'}. `)}
-              {d.source && (
-                <a href={`https://www.youtube.com/watch?v=${d.source.videoId}`} target="_blank" rel="noreferrer">
-                  {t('섬원', 'SOMEONE')} {d.source.about} ({d.source.date})
-                </a>
-              )}
             </p>
           </div>
         </>
@@ -113,16 +107,6 @@ export function LoadoutPanel({
     </section>
   );
 }
-
-const mix = (o: LoadoutOption) =>
-  [
-    [t('섬원', 'SOMEONE'), o.share.someone],
-    ['brawl-up', o.share.site],
-    [t('맵·상대', 'map and enemies'), o.share.rule],
-  ]
-    .filter(([, v]) => v)
-    .map(([k, v]) => `${k} ${v}%`)
-    .join(' + ') || t('자료 없음', 'no data');
 
 function Item({ title, o, gear }: { title: string; o?: LoadoutOption; gear?: boolean }) {
   const none = !o || o.owned === false;
