@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0b10" />
+    <title>DraftLab · 브롤스타즈 경쟁전 밴픽 도우미</title>
+    <meta name="description" content="브롤스타즈 경쟁전 밴·픽 화면 위에 맵과 상대 픽에 맞는 추천을 바로 띄워 주는 무료 팬 앱이에요." />
+    <meta property="og:title" content="DraftLab · 브롤스타즈 경쟁전 밴픽 도우미" />
+    <meta property="og:description" content="밴픽 화면 위에, 다음 픽이 떠요. 맵과 상대 픽에 맞춘 추천을 숫자와 함께 보여주는 무료 팬 앱." />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/favicon-64.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+  </head>
+  <body>
+    <a class="skip" href="#main">본문으로 건너뛰기</a>
+    <header class="top">
+      <a class="logo" href="./">
+        <img src="/emblem.png" alt="" width="34" height="34" />
+        <span>DraftLab</span>
+      </a>
+      <nav class="nav" aria-label="이 페이지">
+        <a href="#how">쓰는 법</a>
+        <a href="#features">기능</a>
+        <a href="#data">자료</a>
+        <a href="#install">설치</a>
+      </nav>
+      <a class="get small" data-apk href="#install">앱 받기</a>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title"><span>밴픽 화면 위에,</span> <span>다음 픽이 떠요.</span></h1>
+          <p class="lede">
+            DraftLab은 브롤스타즈 경쟁전의 밴·픽 화면을 읽고, 맵과 상대 픽에 맞는 픽과 밴을 게임 위 작은 창에 바로 띄워 주는 무료 팬 앱이에요.
+          </p>
+          <div class="ctas">
+            <a class="get" data-apk href="#install">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+              안드로이드 앱 받기
+            </a>
+            <a class="ghost" href="../">웹에서 먼저 써보기</a>
+          </div>
+          <p class="fine" data-release>무료 · 안드로이드 10 이상</p>
+        </div>
+
+        <figure class="board" aria-label="예시 장면: 상대가 거스를 고르자 DraftLab 창이 애쉬 86점을 추천하고, 애쉬를 고르는 모습">
+          <div class="screen">
+            <div class="board-top">
+              <span class="board-map">하드 록 마인</span>
+              <span class="board-mode">젬 그랩 · 경쟁전</span>
+            </div>
+            <div class="teams">
+              <div class="team ally">
+                <span class="slot" data-slot="ally-0"><i>2</i></span>
+                <span class="slot"><i>3</i></span>
+                <span class="slot"><i>6</i></span>
+              </div>
+              <span class="vs" aria-hidden="true">VS</span>
+              <div class="team enemy">
+                <span class="slot" data-slot="enemy-0"><i>1</i></span>
+                <span class="slot"><i>4</i></span>
+                <span class="slot"><i>5</i></span>
+              </div>
+            </div>
+            <div class="bans" aria-hidden="true">
+              <img alt="" data-id="16000011" /><img alt="" data-id="16000012" /><img alt="" data-id="16000042" />
+              <span class="ban-gap"></span>
+              <img alt="" data-id="16000043" /><img alt="" data-id="16000038" /><img alt="" data-id="16000030" />
+            </div>
+            <div class="turn" data-turn>상대가 고르는 중</div>
+
+            <div class="overlay" data-overlay>
+              <div class="ov-head">
+                <img src="/emblem.png" alt="" width="18" height="18" />
+                <span data-ov-title>추천 픽</span>
+              </div>
+              <ol class="ov-list">
+                <li class="first"><img alt="" data-ov="0" /><b data-score="0">81</b></li>
+                <li><img alt="" data-ov="1" /><b data-score="1">78</b></li>
+                <li><img alt="" data-ov="2" /><b data-score="2">76</b></li>
+              </ol>
+              <p class="ov-why" data-why>맵 승률 · 통산 · 상성</p>
+            </div>
+          </div>
+          <figcaption>예시 장면 · 숫자는 실제 앱 화면과 같아요</figcaption>
+        </figure>
+      </section>
+
+      <section class="now" id="data" aria-labelledby="now-title">
+        <h2 id="now-title">지금 추천이 쓰는 자료</h2>
+        <dl class="figs">
+          <div>
+            <dt>최근 21일 경쟁전</dt>
+            <dd data-fig="matches">—</dd>
+            <span class="fig-note">상위 랭커들의 경기, 2시간마다 새로 모아요</span>
+          </div>
+          <div>
+            <dt>그중 마스터 이상</dt>
+            <dd data-fig="top">—</dd>
+            <span class="fig-note">따로 집계해서 같이 보여줘요</span>
+          </div>
+          <div>
+            <dt>승패 적중률</dt>
+            <dd data-fig="accuracy">—</dd>
+            <span class="fig-note" data-fig="holdout">가장 최근 경기로 검증해요</span>
+          </div>
+          <div>
+            <dt>가장 최근 경기</dt>
+            <dd data-fig="newest">—</dd>
+            <span class="fig-note">공식 브롤스타즈 API</span>
+          </div>
+        </dl>
+      </section>
+
+      <section class="how" id="how" aria-labelledby="how-title">
+        <h2 id="how-title">쓰는 법은 세 단계예요</h2>
+        <ol class="steps">
+          <li>
+            <h3>게임 위에서 시작</h3>
+            <p>앱에서 버튼 하나로 화면 공유를 켜요. 화면은 폰 안에서만 읽고 어디에도 보내지 않아요.</p>
+          </li>
+          <li>
+            <h3>경쟁전 밴픽 들어가기</h3>
+            <p>맵, 픽 순서, 밴, 이미 고른 브롤러를 알아서 채워요. 새 판이 시작되면 저절로 비워요.</p>
+          </li>
+          <li>
+            <h3>내 차례에 고르기</h3>
+            <p>게임 위에 뜬 추천 중 하나를 골라요. 왜 좋은지 맵 승률, 판수, 상성으로 같이 보여줘요.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="features" id="features" aria-labelledby="features-title">
+        <h2 id="features-title" class="sr">기능</h2>
+
+        <article class="feature">
+          <div class="phone"><img src="/home/draft.jpg" alt="드래프트 화면: 애쉬 86점, 맵 승률 54.7%, 통산 14,404판, 마스터 이상 맵 승률 53.0%, 거스 상대 +6.6%p" loading="lazy" width="390" height="844" /></div>
+          <div class="feature-text">
+            <h3>상대와 맵에 맞춘 추천</h3>
+            <p>
+              상대가 고른 브롤러에 강한지, 이 맵에서 잘 이기는지, 요즘 메타에서 어떤지를 합쳐 100점 만점으로 매겨요. 이유는 맵 승률, 통산 판수, 마스터 이상 승률, 상성처럼 숫자로 보여줘요.
+            </p>
+            <figure class="mix" aria-label="픽 점수 비율: 상대 픽 40%, 맵 35%, 요즘 메타 20%, 우리 팀 시너지 5%">
+              <div class="mix-bar" aria-hidden="true">
+                <span style="flex-grow: 40">40%</span><span style="flex-grow: 35">35%</span><span style="flex-grow: 20">20%</span><span style="flex-grow: 5"></span>
+              </div>
+              <figcaption class="mix-legend">
+                <span><i class="m0"></i>상대 픽</span><span><i class="m1"></i>맵</span><span><i class="m2"></i>요즘 메타</span><span><i class="m3"></i>우리 팀 시너지 5%</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article class="feature flip">
+          <div class="phone"><img src="/home/upgrade.jpg" alt="다음 만렙 추천: 1위 미스터 P 파워 8에서 11, 통산 81,998판 승률 53.2%, 강한 맵 17개" loading="lazy" width="390" height="844" /></div>
+          <div class="feature-text">
+            <h3>내가 가진 브롤러로</h3>
+            <p>
+              플레이어 태그로 계정을 불러오면 가진 브롤러 안에서만 추천하고, 빠진 스타파워·가젯·기어는 점수에서 빼요. 다음에 만렙으로 키울 브롤러도 순서대로 골라줘요.
+            </p>
+            <p class="aside">여러 계정을 저장해 두고 한 번에 바꿀 수 있고, 팀 경쟁전에서는 친구 차례에 친구가 가진 브롤러로 추천해요.</p>
+          </div>
+        </article>
+
+        <article class="feature">
+          <div class="phone"><img src="/home/meta.jpg" alt="메타 분포도: 브롤러마다 승률과 픽률을 점으로 보여주는 차트" loading="lazy" width="390" height="844" /></div>
+          <div class="feature-text">
+            <h3>메타를 숫자로</h3>
+            <p>최근 21일 경쟁전을 브롤러마다 승률과 픽률로 펼쳐 보여요. 맵·모드별로 좁히거나, 마스터 이상 경기만 따로 볼 수 있어요.</p>
+            <p class="aside">픽을 고른 뒤에는 그 맵과 상대에 맞는 스타파워, 가젯, 기어도 골라줘요.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="install" id="install" aria-labelledby="install-title">
+        <div class="install-head">
+          <h2 id="install-title">설치</h2>
+          <p>안드로이드 10 이상에서 돼요. 아이폰과 PC에서는 웹 버전에 맵과 픽을 직접 넣어 쓸 수 있어요.</p>
+          <div class="ctas">
+            <a class="get" data-apk href="#install">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+              APK 받기
+            </a>
+            <a class="ghost" href="../">웹 버전 열기</a>
+          </div>
+          <p class="fine" data-release>무료 · 안드로이드 10 이상</p>
+        </div>
+        <ol class="steps install-steps">
+          <li>
+            <h3>APK 받기</h3>
+            <p>위 버튼으로 받아요. 새 버전이 나오면 앱 안에서 알려줘요.</p>
+          </li>
+          <li>
+            <h3>설치 허용</h3>
+            <p>처음 한 번, 받은 브라우저나 파일 앱에 ‘출처를 알 수 없는 앱 설치’를 허용해요.</p>
+          </li>
+          <li>
+            <h3>권한 켜기</h3>
+            <p>다른 앱 위에 표시(추천 창), 화면 녹화(밴픽 화면 읽기), 알림(실행 중 표시)을 허용해요.</p>
+          </li>
+          <li>
+            <h3>내 브롤러 불러오기 <span class="opt">선택</span></h3>
+            <p>developer.brawlstars.com에서 허용 IP를 45.79.218.79로 만든 API 키와 플레이어 태그를 넣어요.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">자주 묻는 것</h2>
+        <details>
+          <summary>게임을 대신 조작하나요?</summary>
+          <p>아니요. 화면을 읽어서 추천만 보여주고, 게임을 누르거나 바꾸지 않아요. 고르는 건 직접 해요.</p>
+        </details>
+        <details>
+          <summary>돈이 드나요?</summary>
+          <p>아니요. 무료이고 광고도 없어요.</p>
+        </details>
+        <details>
+          <summary>공식 앱인가요?</summary>
+          <p>아니요. 슈퍼셀과 관계없는 팬이 만든 도구예요.</p>
+        </details>
+        <details>
+          <summary>추천은 어떤 자료로 하나요?</summary>
+          <p>
+            공식 브롤스타즈 API로 상위 랭커들의 경쟁전 기록을 2시간마다 모아 최근 21일을 써요. 앱에서는 드래프트하는 맵의 Brawl Planet 경쟁전 통계도 함께 써요.
+          </p>
+        </details>
+        <details>
+          <summary>내 화면이나 계정 정보가 어디로 가나요?</summary>
+          <p>화면은 폰 안에서만 읽어요. 불러온 계정 정보와 API 키도 그 기기에만 저장돼요.</p>
+        </details>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="foot-row">
+        <span class="logo">
+          <img src="/emblem.png" alt="" width="26" height="26" />
+          <span>DraftLab</span>
+        </span>
+        <a data-repo href="https://github.com/">소스 코드</a>
+      </div>
+      <p class="legal">
+        This material is unofficial and is not endorsed by Supercell. For more information see Supercell’s Fan Content Policy:
+        <a href="https://www.supercell.com/fan-content-policy" target="_blank" rel="noreferrer">www.supercell.com/fan-content-policy</a>. 브롤러 그림: Brawlify
+      </p>
+    </footer>
+    <script type="module" src="/src/home/home.ts"></script>
+  </body>
+</html>

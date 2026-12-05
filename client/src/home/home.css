@@ -1,0 +1,717 @@
+/* DraftLab homepage. The app's palette and type: page #0B0B10, purple #7C3AED carries the brand and the data,
+   cyan #22D3EE is only the download action. One moving thing: the draft scene in the first screen. */
+:root {
+  --deep: #0b0b10;
+  --base: #16161d;
+  --lift: #24242e;
+  --edge: rgb(255 255 255 / 0.12);
+  --fog: #ffffff;
+  --fog-2: #a6a6b4;
+  --hot: #7c3aed;
+  --hot-2: #a78bfa;
+  --cta: #22d3ee;
+  --cta-ink: #0b0b10;
+  --display: 'Black Han Sans', 'Malgun Gothic', sans-serif;
+  --body: 'IBM Plex Sans KR', system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  --page: min(1120px, 100% - 40px);
+  color-scheme: dark;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+body {
+  margin: 0;
+  background: var(--deep);
+  color: var(--fog);
+  font: 400 16px/1.65 var(--body);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+img {
+  display: block;
+  max-width: 100%;
+}
+a {
+  color: inherit;
+}
+h1,
+h2,
+h3,
+p,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--cta);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--cta);
+  color: var(--cta-ink);
+  font-weight: 600;
+  z-index: 10;
+}
+.skip:focus {
+  top: 12px;
+}
+
+/* ---------- header ---------- */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  width: var(--page);
+  margin: 0 auto;
+  padding: 18px 0;
+}
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 400 22px/1 var(--display);
+  text-decoration: none;
+}
+.nav {
+  display: none;
+  gap: 22px;
+  margin-left: auto;
+  font-size: 15px;
+  color: var(--fog-2);
+}
+.nav a {
+  text-decoration: none;
+}
+.nav a:hover {
+  color: var(--fog);
+}
+.top .get {
+  margin-left: auto;
+}
+@media (min-width: 820px) {
+  .nav {
+    display: flex;
+  }
+  .top .get {
+    margin-left: 0;
+  }
+}
+
+/* ---------- buttons ---------- */
+.get,
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 22px;
+  border-radius: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.2s;
+}
+.get {
+  background: var(--cta);
+  color: var(--cta-ink);
+}
+.get svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.get.small {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 14.5px;
+}
+.ghost {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28);
+}
+.ghost:hover {
+  box-shadow: inset 0 0 0 1px var(--fog);
+}
+.get:active,
+.ghost:active {
+  transform: scale(0.98);
+}
+.ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fine {
+  margin-top: 10px;
+  font-size: 13.5px;
+  color: var(--fog-2);
+  font-variant-numeric: tabular-nums;
+}
+
+main > section {
+  width: var(--page);
+  margin: 0 auto;
+}
+h2 {
+  font: 400 clamp(30px, 4.6vw, 46px) / 1.1 var(--display);
+}
+h3 {
+  font: 400 23px/1.25 var(--display);
+}
+
+/* ---------- hero ---------- */
+.hero {
+  display: grid;
+  gap: 40px;
+  padding: 24px 0 64px;
+}
+.hero h1 {
+  font: 400 clamp(40px, 11.4vw, 66px) / 1.05 var(--display);
+  letter-spacing: -0.01em;
+}
+.hero h1 span {
+  display: block;
+  white-space: nowrap;
+}
+.lede {
+  max-width: 30em;
+  margin: 22px 0 28px;
+  font-size: clamp(16px, 1.6vw, 18.5px);
+  color: var(--fog-2);
+}
+@media (min-width: 980px) {
+  .hero {
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    align-items: center;
+    gap: 56px;
+    padding: 56px 0 96px;
+  }
+}
+
+/* The draft screen in landscape, drawn flat; everything inside scales with its width. DraftLab's window sits on
+   top as the slim bar it is in the app: three avatars with their scores. */
+.board {
+  cursor: pointer;
+}
+.screen {
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 19.5 / 9;
+  padding: 3cqw 4cqw;
+  border-radius: 6cqw / 13cqw;
+  background: #14121f;
+  box-shadow:
+    0 0 0 6px #1f1f29,
+    0 0 0 7px rgb(255 255 255 / 0.1);
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  align-content: start;
+  row-gap: 1.8cqw;
+}
+.board-top {
+  display: grid;
+  gap: 0.6cqw;
+}
+.board-map {
+  font: 400 max(3.6cqw, 13px) / 1 var(--display);
+}
+.board-mode {
+  font-size: max(1.9cqw, 10px);
+  color: var(--fog-2);
+}
+.teams {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 2.4cqw;
+  margin-top: 3cqw;
+}
+.team {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.2cqw;
+}
+.slot {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 2.2cqw;
+  background: #211e30;
+  overflow: hidden;
+}
+.slot i {
+  position: absolute;
+  left: 1cqw;
+  top: 0.6cqw;
+  font: 400 3.4cqw/1 var(--display);
+  font-style: normal;
+  color: rgb(255 255 255 / 0.2);
+}
+.ally .slot {
+  box-shadow: inset 0 -0.7cqw 0 var(--hot);
+}
+.slot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.slot b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.5cqw;
+  background: rgb(11 11 16 / 0.8);
+  font-size: max(1.8cqw, 9px);
+  font-weight: 600;
+  text-align: center;
+}
+.slot.filled {
+  animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.ally .slot.chosen {
+  box-shadow:
+    0 0 0 0.5cqw var(--cta),
+    inset 0 -0.7cqw 0 var(--hot);
+}
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+.vs {
+  font: 400 3.4cqw/1 var(--display);
+  color: var(--fog-2);
+}
+.bans {
+  display: flex;
+  gap: 1cqw;
+}
+.bans img {
+  width: 5.4cqw;
+  height: 5.4cqw;
+  border-radius: 1.3cqw;
+  background: #211e30;
+  object-fit: cover;
+  filter: grayscale(0.75) brightness(0.65);
+}
+.ban-gap {
+  flex: 1;
+}
+.turn {
+  align-self: end;
+  font: 400 max(2.6cqw, 11px) / 1 var(--display);
+  color: var(--cta);
+}
+
+/* DraftLab's bar over the game */
+.overlay {
+  position: absolute;
+  right: 4cqw;
+  top: 2.6cqw;
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 1cqw 1.4cqw;
+  border-radius: 2.4cqw;
+  background: var(--deep);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28);
+  transition: box-shadow 0.3s;
+}
+.overlay.mine {
+  box-shadow: inset 0 0 0 0.35cqw var(--hot);
+}
+.overlay.flash {
+  animation: nudge 0.9s 1;
+}
+@keyframes nudge {
+  40% {
+    background: #2b1760;
+  }
+}
+.ov-head {
+  display: grid;
+  justify-items: center;
+  gap: 0.4cqw;
+  font: 600 1.4cqw/1 var(--body);
+  color: var(--fog-2);
+}
+.ov-head img {
+  width: 3.2cqw;
+  height: 3.2cqw;
+}
+.ov-list {
+  display: flex;
+  gap: 1.4cqw;
+  padding: 0;
+  list-style: none;
+}
+.ov-list li {
+  position: relative;
+}
+.ov-list img {
+  width: 6.6cqw;
+  height: 6.6cqw;
+  border-radius: 1.6cqw;
+  object-fit: cover;
+  background: var(--lift);
+}
+.ov-list b {
+  position: absolute;
+  right: -0.8cqw;
+  bottom: -0.8cqw;
+  min-width: 3.8cqw;
+  padding: 0.35cqw 0.5cqw;
+  border-radius: 1cqw;
+  background: var(--lift);
+  font: 400 max(2.2cqw, 10px) / 1 var(--display);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ov-list li.first img {
+  box-shadow: 0 0 0 0.4cqw var(--hot);
+}
+.ov-list li.first b {
+  background: var(--hot);
+}
+.ov-why {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 1.2cqw);
+  white-space: nowrap;
+  font-size: max(1.8cqw, 9.5px);
+  font-weight: 600;
+  color: var(--fog);
+}
+.board figcaption {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--fog-2);
+}
+
+/* ---------- the figures behind the advice ---------- */
+.now {
+  padding: 8px 0 72px;
+}
+.now h2 {
+  font-size: clamp(22px, 2.6vw, 28px);
+}
+.figs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 24px;
+  margin-top: 24px;
+}
+.figs > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+.figs dt {
+  font-size: 14px;
+  color: var(--fog-2);
+}
+.figs dd {
+  font: 400 clamp(30px, 4vw, 44px) / 1.05 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.figs > div:first-child dd {
+  color: var(--hot-2);
+}
+.fig-note {
+  font-size: 13px;
+  color: var(--fog-2);
+}
+@media (min-width: 820px) {
+  .figs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- steps (a real sequence, so numbered) ---------- */
+.how {
+  padding: 40px 0 88px;
+}
+.steps {
+  display: grid;
+  gap: 18px;
+  margin-top: 32px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  counter-increment: step;
+  display: grid;
+  gap: 8px;
+  padding: 24px;
+  border-radius: 24px;
+  background: var(--base);
+}
+.steps li::before {
+  content: counter(step);
+  font: 400 44px/1 var(--display);
+  color: var(--hot-2);
+}
+.steps p {
+  color: var(--fog-2);
+}
+@media (min-width: 820px) {
+  .how .steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---------- features ---------- */
+.features {
+  display: grid;
+  gap: 72px;
+  padding: 24px 0 96px;
+}
+.feature {
+  display: grid;
+  gap: 28px;
+  align-items: center;
+}
+.phone {
+  justify-self: center;
+  width: min(300px, 78vw);
+  padding: 10px;
+  border-radius: 44px;
+  background: #1f1f29;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+.phone img {
+  width: 100%;
+  height: auto;
+  border-radius: 34px;
+}
+.feature-text {
+  display: grid;
+  gap: 14px;
+  max-width: 34em;
+}
+.feature-text h3 {
+  font-size: clamp(28px, 3.4vw, 38px);
+  line-height: 1.12;
+}
+.feature-text p {
+  color: var(--fog-2);
+  font-size: 17px;
+}
+.feature-text .aside {
+  font-size: 15px;
+  padding-left: 14px;
+  border-left: 3px solid var(--hot);
+}
+@media (min-width: 900px) {
+  .feature {
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 64px;
+  }
+  .feature.flip {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  .feature.flip .phone {
+    order: 2;
+  }
+}
+
+/* score parts, as in the app's settings */
+.mix {
+  margin-top: 6px;
+}
+.mix-bar {
+  display: flex;
+  gap: 2px;
+  height: 30px;
+}
+.mix-bar span {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.mix-bar span:nth-child(1),
+.mix-legend .m0 {
+  background: #7c3aed;
+}
+.mix-bar span:nth-child(2),
+.mix-legend .m1 {
+  background: #6a2fd0;
+}
+.mix-bar span:nth-child(3),
+.mix-legend .m2 {
+  background: #5626aa;
+}
+.mix-bar span:nth-child(4),
+.mix-legend .m3 {
+  background: #3f1c80;
+}
+.mix-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--fog-2);
+}
+.mix-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+/* ---------- install ---------- */
+.install {
+  display: grid;
+  gap: 32px;
+  padding: 72px 0 96px;
+  border-top: 1px solid var(--edge);
+}
+.install-head {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.install-head > p:not(.fine) {
+  color: var(--fog-2);
+  max-width: 28em;
+}
+.install-steps {
+  margin-top: 0;
+}
+.opt {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--lift);
+  font: 600 12px/1.4 var(--body);
+  color: var(--fog-2);
+  vertical-align: 4px;
+}
+@media (min-width: 900px) {
+  .install {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 56px;
+  }
+  .install-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- questions ---------- */
+.faq {
+  padding: 0 0 96px;
+}
+.faq > * {
+  max-width: 820px;
+}
+.faq h2 {
+  margin-bottom: 20px;
+}
+details {
+  border-top: 1px solid var(--edge);
+}
+details:last-of-type {
+  border-bottom: 1px solid var(--edge);
+}
+summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 0;
+  font-size: 17.5px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '+';
+  font: 400 24px/1 var(--display);
+  color: var(--hot-2);
+  transition: transform 0.2s;
+}
+details[open] summary::after {
+  transform: rotate(45deg);
+}
+details p {
+  padding: 0 0 22px;
+  color: var(--fog-2);
+  max-width: 40em;
+}
+
+/* ---------- footer ---------- */
+.foot {
+  width: var(--page);
+  margin: 0 auto;
+  padding: 28px 0 40px;
+  border-top: 1px solid var(--edge);
+  display: grid;
+  gap: 14px;
+}
+.foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.foot-row .logo {
+  font-size: 18px;
+}
+.foot-row a {
+  color: var(--fog-2);
+  font-size: 14px;
+}
+.legal {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fog-2);
+}
+.legal a {
+  color: var(--cta);
+}

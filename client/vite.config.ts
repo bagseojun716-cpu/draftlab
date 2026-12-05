@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
     define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     build: {
       outDir: standalone ? 'dist-web' : 'dist',
-      rollupOptions: { input: standalone ? { main: 'index.html', overlay: 'overlay.html' } : { main: 'index.html' } },
+      rollupOptions: { input: standalone ? { main: 'index.html', overlay: 'overlay.html', home: 'home/index.html' } : { main: 'index.html' } },
     },
     server: {
       port: 5173,
