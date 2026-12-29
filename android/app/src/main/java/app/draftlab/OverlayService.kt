@@ -62,6 +62,8 @@ class OverlayService : Service() {
     private var misses = 0
     private var watching = false
     private var seq = 0
+    /** Looks in a row that brought no picture at all. */
+    private var blind = 0
 
     @Volatile private var frame: ByteArray? = null
     @Volatile private var busySince = 0L
@@ -118,7 +120,7 @@ class OverlayService : Service() {
         displays.registerDisplayListener(rotation, main)
         running = true
         onChange?.invoke()
-        worker.post(::look)
+        worker.post(looking)
     }
 
     override fun onDestroy() {
@@ -178,13 +180,35 @@ class OverlayService : Service() {
         override fun onDisplayRemoved(id: Int) = Unit
     }
 
-    /** One look at the screen. Outside a draft the screen is only copied for a moment every second or so. */
+    /** The next look always comes, whatever went wrong in this one: reading must not stop for good while the game goes on. */
     private fun look() {
+        try {
+            glance()
+        } catch (e: RuntimeException) {
+            startOver()
+        } catch (e: OutOfMemoryError) {
+            startOver()
+        }
+    }
+
+    /** Lets go of the screen and takes it up again at the next look. */
+    private fun startOver() {
+        runCatching { screen?.surface = null }
+        watching = false
+        blind = 0
+        worker.removeCallbacks(looking)
+        worker.postDelayed(looking, IDLE_EVERY_MS)
+    }
+
+    private val looking = Runnable { look() }
+
+    /** One look at the screen. Outside a draft the screen is only copied for a moment every second or so. */
+    private fun glance() {
         val r = reader ?: return
         if (!watching) {
             screen?.surface = r.surface
             watching = true
-            worker.postDelayed(::look, SETTLE_MS)
+            worker.postDelayed(looking, SETTLE_MS)
             return
         }
         val now = SystemClock.uptimeMillis()
@@ -218,6 +242,14 @@ class OverlayService : Service() {
         } catch (e: IllegalStateException) {
             // The reader was replaced while the screen was turning.
         }
+        if (seen) blind = 0
+        else if (++blind < (if (draft) BLIND_DRAFT else BLIND_IDLE)) {
+            // No picture yet: a phone busy with loading the game needs longer than usual, so keep waiting for it.
+            if (!draft) {
+                worker.postDelayed(looking, SETTLE_MS)
+                return
+            }
+        } else if (draft) return startOver()
         if (seen) {
             if (isDraft) {
                 misses = 0
@@ -234,11 +266,12 @@ class OverlayService : Service() {
             busySince = now
             call("window.__onFrame && window.__onFrame(${++seq})")
         }
-        if (draft) worker.postDelayed(::look, DRAFT_EVERY_MS)
+        if (draft) worker.postDelayed(looking, DRAFT_EVERY_MS)
         else {
             screen?.surface = null
             watching = false
-            worker.postDelayed(::look, IDLE_EVERY_MS)
+            blind = 0
+            worker.postDelayed(looking, IDLE_EVERY_MS)
         }
     }
 
@@ -467,6 +500,9 @@ class OverlayService : Service() {
         private const val BUSY_LIMIT_MS = 5000L
         /** Looks in a row without the draft screen before the window goes: a popup or an emote may cover it for a moment. */
         private const val GONE_AFTER = 5
+        /** Looks without a picture before the screen is let go and taken up again. */
+        private const val BLIND_IDLE = 8
+        private const val BLIND_DRAFT = 16
         private const val NOTICE_ID = 2
         /** In units of a screen 900 high. */
         private const val CLEAR_LEFT = 712

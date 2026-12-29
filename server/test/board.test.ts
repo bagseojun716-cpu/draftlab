@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applySnapshot, type Board, byHand, EMPTY, looksNew, type Snapshot, steps } from '../../client/src/lib/board.ts';
+import { applySnapshot, type Board, byHand, EMPTY, follow, looksNew, screenGone, type Snapshot, startTrack, steps, type Track } from '../../client/src/lib/board.ts';
 
 const maps = [{ name: 'Safe Zone', mode: 'heist', games: 1 }, { name: 'Shooting Star', mode: 'bounty', games: 1 }];
 const snap = (p: Partial<Snapshot>): Snapshot => ({ hits: [], wishes: [null, null, null], map: null, firstPick: null, mySeat: null, lockedPicks: 0, lockedBans: 0, bansOver: false, still: false, ...p });
@@ -43,6 +43,82 @@ test('a new match is told apart from the one on the board', () => {
   assert.ok(!looksNew(EMPTY, snap({ map: 'Safe Zone' })), 'an empty board has nothing to clear');
   const manual = byHand(EMPTY, (x) => ({ ...x, ally: ['BULL', null, null] }));
   assert.ok(!looksNew(manual, snap({ map: 'Safe Zone' })), 'try-out picks alone do not count');
+});
+
+// ---------- one match after another: the connection drops in the draft and ranked is started again ----------
+const OLD = { map: 'Safe Zone', firstPick: 'enemy' as const, mySeat: 1, lockedPicks: 3, lockedBans: 6, bansOver: true, hits: [put('COLT', 'enemy', 0), put('BULL', 'ally', 0), put('NITA', 'ally', 1), put('LOU', 'bans', 0), put('GUS', 'bans', 3)] };
+/** Feeds frames every 0.4 s; says after how long the old board was given up (null: never). */
+function watch(t: Track, frames: Partial<Snapshot>[], from: number) {
+  let left: number | null = null;
+  frames.forEach((f, i) => {
+    const r = follow(t, snap(f), maps, from + i * 400);
+    if (r.old && left === null) left = i * 400;
+    t = r.track;
+  });
+  return { t, left };
+}
+const many = (n: number, f: (i: number) => Partial<Snapshot>) => Array.from({ length: n }, (_, i) => f(i));
+/** A draft that has been read for a while, then the screen is away for `away` ms. */
+const dropped = (away: number, old: Partial<Snapshot> = OLD, overGame = true) => {
+  const { t } = watch(startTrack(EMPTY, overGame), many(5, () => old), 100_000);
+  return { t: screenGone(t, 102_000), from: 102_000 + away };
+};
+
+test('after a lost connection the next draft is read anew, however soon it starts', () => {
+  for (const away of [4000, 12_000, 40_000, 300_000]) {
+    const { t, from } = dropped(away);
+    const other = watch(t, many(10, () => ({ map: 'Shooting Star' })), from);
+    assert.ok(other.left !== null && other.left <= 400, `another map after ${away}: ${other.left}`);
+    assert.deepEqual([other.t.board.map, other.t.board.mode, other.t.board.ally, other.t.board.enemy, other.t.board.bans.filter(Boolean), other.t.board.mySeat], ['Shooting Star', 'bounty', [null, null, null], [null, null, null], [], null]);
+    const again = watch(t, many(10, () => ({ map: 'Safe Zone' })), from);
+    assert.ok(again.left !== null && again.left <= 2000, `the same map again: ${again.left}`);
+    assert.deepEqual(again.t.board.ally, [null, null, null]);
+  }
+});
+
+test('the old map does not stay when the new title flickers or cannot be read', () => {
+  const { t, from } = dropped(15_000);
+  const flicker = watch(t, many(12, (i) => ({ map: i % 2 ? 'Shooting Star' : null })), from);
+  assert.equal(flicker.t.board.map, 'Shooting Star');
+  const unread = watch(t, many(14, () => ({})), from);
+  assert.ok(unread.left !== null && unread.left <= 4000, String(unread.left));
+  assert.deepEqual([unread.t.board.map, unread.t.board.mode], [null, null]);
+  // The same without the screen ever having been seen to go away.
+  const here = watch(watch(startTrack(EMPTY, true), many(5, () => OLD), 0).t, many(14, (i) => ({ map: i % 2 ? 'Shooting Star' : null })), 2000);
+  assert.equal(here.t.board.map, 'Shooting Star');
+  assert.deepEqual(here.t.board.enemy, [null, null, null]);
+});
+
+test('a drop on the preparation screen does not carry the six picks over', () => {
+  const six = { ...OLD, lockedPicks: 6, hits: [...OLD.hits, put('SPIKE', 'ally', 2), put('JESSIE', 'enemy', 1), put('PAM', 'enemy', 2)] };
+  const { t, from } = dropped(8000, six);
+  assert.equal(watch(t, many(10, () => ({ map: 'Shooting Star' })), from).t.board.ally[0], null);
+  assert.equal(watch(t, many(14, () => ({ map: 'Safe Zone' })), from).t.board.ally[0], null);
+  // Without a break, what flashes by after the last pick clears nothing.
+  const stays = watch(watch(startTrack(EMPTY, true), many(5, () => six), 100_000).t, many(20, () => ({ map: 'Safe Zone' })), 102_000);
+  assert.equal(stays.left, null);
+});
+
+test('coming back to the same draft keeps it, with the seat and the corrections', () => {
+  const { t, from } = dropped(9000);
+  const mine = { ...t, board: byHand(t.board, (b) => ({ ...b, ally: ['POCO', 'NITA', null] })) };
+  // The seat number is no longer shown once the team has locked.
+  const back = watch(mine, many(8, () => ({ ...OLD, mySeat: null })), from);
+  assert.equal(back.left, null);
+  assert.deepEqual([back.t.doubt, back.t.board.mySeat, back.t.board.ally[0]], [null, 1, 'POCO']);
+  // One more pick was made meanwhile, and one ✓ is covered.
+  assert.equal(watch(t, many(8, () => ({ ...OLD, lockedPicks: 2, hits: [...OLD.hits, put('SPIKE', 'ally', 2)] })), from).left, null);
+  // A popup for a moment is no break at all.
+  const popup = dropped(1200);
+  assert.equal(follow(popup.t, snap(OLD), maps, popup.from).track.doubt, null);
+});
+
+test('a board set up by hand on the PC survives the start of the screen sharing', () => {
+  const set = byHand(EMPTY, (b) => ({ ...b, map: 'Safe Zone', mode: 'heist', ally: ['BULL', null, null] }));
+  const pc = watch(startTrack(set), many(8, () => ({})), 1e6);
+  assert.deepEqual([pc.t.board.map, pc.t.board.ally[0]], ['Safe Zone', 'BULL']);
+  // Over the game it is from an earlier match.
+  assert.equal(watch(startTrack(set, true), many(14, () => ({})), 1e6).t.board.map, null);
 });
 
 test('both open picks of a shared turn are current', () => {

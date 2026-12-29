@@ -1,10 +1,12 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
-import type { DraftAnalysis, Status } from '../../../shared/types.ts';
+import type { DraftAnalysis, Status, TierRow } from '../../../shared/types.ts';
 import { ago } from '../App.tsx';
 import { Art, wordSize } from '../components/Art.tsx';
 import { Meter, Stat } from '../components/Charts.tsx';
 import { Core } from '../components/Core.tsx';
+import { Projector } from '../components/Projector.tsx';
+import { Reactor } from '../components/Reactor.tsx';
 import { AppLink, useNative } from '../components/StartCard.tsx';
 import { useAi } from '../lib/ai.ts';
 import { api } from '../lib/api.ts';
@@ -22,20 +24,36 @@ const ENOUGH = 30;
 export function HomePage({ status }: { status: Status | null }) {
   const { roster, name, inventory, mains } = useApp();
   const [a, setA] = useState<DraftAnalysis | null>(null);
+  const [tiers, setTiers] = useState<TierRow[]>([]);
   const lean = useLean<HTMLElement>();
   useEffect(() => {
     if (!roster.length) return;
     let on = true;
-    api
-      .analyze(FREE, mains, inventory)
-      .then((x) => on && setA(x))
-      .catch(() => {});
+    // With a collection the player's own best picks; without one the order of the meta tab, so both name the same first.
+    if (inventory) {
+      api
+        .analyze(FREE, mains, inventory)
+        .then((x) => on && setA(x))
+        .catch(() => {});
+    } else {
+      setA(null);
+      api
+        .tier(null, null)
+        .then((x) => on && setTiers(x.rows))
+        .catch(() => {});
+    }
     return () => {
       on = false;
     };
   }, [roster, inventory, mains]);
-  const top = a?.pickRecs[0];
-  const word = top ? name(top.brawler) : '';
+  const mine = inventory ? a?.pickRecs : undefined;
+  const list = mine
+    ? mine.map((r) => ({ key: r.brawler, rate: r.mapWinRate, pick: r.pickRate, sample: r.sample, score: r.score as number | null, ready: r.ready?.percent, tier: '' }))
+    : inventory
+      ? []
+      : tiers.map((r) => ({ key: r.brawler, rate: r.winRate, pick: r.pickRate, sample: r.sample, score: null, ready: undefined, tier: r.tier as string }));
+  const top = list[0];
+  const word = top ? name(top.key) : '';
   const ready = inventory ? Object.values(inventory.brawlers).filter((b) => b.power >= 11).length : 0;
   return (
     <div className="page home">
@@ -44,21 +62,29 @@ export function HomePage({ status }: { status: Status | null }) {
         {top && (
           <>
             <div className="hero-head">
-              <p className="hero-kicker">{inventory ? t('내 브롤러 중 지금 1위', 'Best of my brawlers now') : t('지금 메타 1위', 'Best in the meta now')}</p>
+              <p className="hero-kicker">{inventory ? t('내 추천 픽 1위', 'Top pick for me') : t('지금 메타 1위', 'Best in the meta now')}</p>
               <h1 className="hero-name holo">{word}</h1>
             </div>
             <span className="hero-figure" data-lean="1.4">
-              <Art key={top.brawler} k={top.brawler} eager />
+              <Art key={top.key} k={top.key} eager />
             </span>
             <dl className="hero-read">
-              <div>
-                <dt>{t('추천 점수', 'Score')}</dt>
-                <dd>{top.score.toFixed(0)}</dd>
-              </div>
+              {top.score !== null && (
+                <div>
+                  <dt>{t('추천 점수', 'Score')}</dt>
+                  <dd>{top.score.toFixed(0)}</dd>
+                </div>
+              )}
               {top.sample >= ENOUGH && (
                 <div>
                   <dt>{t('승률', 'Win rate')}</dt>
-                  <dd>{pct(top.mapWinRate)}</dd>
+                  <dd>{pct(top.rate)}</dd>
+                </div>
+              )}
+              {top.score === null && (
+                <div>
+                  <dt>{t('픽률', 'Pick rate')}</dt>
+                  <dd>{pct(top.pick)}</dd>
                 </div>
               )}
               <div>
@@ -73,18 +99,18 @@ export function HomePage({ status }: { status: Status | null }) {
 
       <Console known={!!inventory} />
 
-      {a && (
+      {top && (
         <section className="home-next">
           <h2>{inventory ? t('내가 고르기 좋은 픽', 'Good picks for me') : t('지금 강한 픽', 'Strong picks now')}</h2>
           <div className="strip">
-            {a.pickRecs.slice(1, 10).map((r, i) => (
-              <a key={r.brawler} className="poster" href={askHref(t(`${name(r.brawler)} 어때?`, `How is ${name(r.brawler)}?`))}>
+            {list.slice(1, 10).map((r, i) => (
+              <a key={r.key} className="poster" href={askHref(t(`${name(r.key)} 어때?`, `How is ${name(r.key)}?`))}>
                 <span className="poster-rank">{i + 2}</span>
-                <Art k={r.brawler} />
-                <span className="poster-name">{name(r.brawler)}</span>
-                <Meter value={r.score / 100} name={t(`${r.score.toFixed(0)}점 / 100`, `${r.score.toFixed(0)} of 100 points`)} />
+                <Art k={r.key} />
+                <span className="poster-name">{name(r.key)}</span>
+                {r.score !== null && <Meter value={r.score / 100} name={t(`${r.score.toFixed(0)}점 / 100`, `${r.score.toFixed(0)} of 100 points`)} />}
                 <span className="poster-sub">
-                  {r.ready ? t(`준비 ${r.ready.percent}%`, `Ready ${r.ready.percent}%`) : r.sample >= ENOUGH ? t(`승률 ${pct(r.mapWinRate, 0)}`, `Win rate ${pct(r.mapWinRate, 0)}`) : t('경기 적음', 'Few games')}, {t(`${r.score.toFixed(0)}점`, `${r.score.toFixed(0)} pts`)}
+                  {r.ready !== undefined ? t(`준비 ${r.ready}%`, `Ready ${r.ready}%`) : r.sample >= ENOUGH ? t(`승률 ${pct(r.rate, 0)}`, `Win rate ${pct(r.rate, 0)}`) : t('경기 적음', 'Few games')}, {r.score !== null ? t(`${r.score.toFixed(0)}점`, `${r.score.toFixed(0)} pts`) : t(`${r.tier}티어`, `Tier ${r.tier}`)}
                 </span>
               </a>
             ))}
@@ -119,31 +145,8 @@ export function HomePage({ status }: { status: Status | null }) {
 function StartButton() {
   const { st } = useNative();
   const n = native();
-  if (n && st?.overlayAllowed && !st.running)
-    return (
-      <button className="btn hot holo" onClick={() => n.start()}>
-        {t('게임 위에서 시작', 'Start over the game')}
-      </button>
-    );
-  return (
-    <a className="btn hot holo" href="#draft">
-      {st?.running ? t('게임 화면을 읽는 중', 'Reading the game screen') : t('드래프트 시작', 'Start a draft')}
-    </a>
-  );
-}
-
-/** The plate the brawler is projected from: rings lying on the floor and the light that rises from them. */
-function Projector() {
-  return (
-    <div className="projector" aria-hidden>
-      <span className="projector-beam" />
-      <svg viewBox="0 0 400 120">
-        <ellipse className="p1" cx="200" cy="60" rx="192" ry="54" pathLength="180" />
-        <ellipse className="p2" cx="200" cy="60" rx="150" ry="41" pathLength="100" />
-        <ellipse className="p3" cx="200" cy="60" rx="104" ry="28" pathLength="100" />
-      </svg>
-    </div>
-  );
+  if (n && st?.overlayAllowed && !st.running) return <Reactor label={t('드래프트 시작', 'Start a draft')} onClick={() => n.start()} />;
+  return <Reactor label={st?.running ? t('게임 화면을 읽는 중', 'Reading the game screen') : t('드래프트 시작', 'Start a draft')} busy={!!st?.running} href="#draft" />;
 }
 
 /** Dapty on the first screen: type a question or take one of the ready ones. */

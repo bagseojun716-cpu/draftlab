@@ -78,6 +78,18 @@ test('loadout: only owned parts are chosen, and it says what is missing', () => 
   assert.ok(a.gears.slice(0, 2).every((g) => g.owned));
 });
 
+test('loadout: the reasons fit what is really advised', () => {
+  // Nothing is known about the bushes without a map, and nobody can wear two star powers.
+  for (const key of ['COLT', 'BULL', 'SHELLY']) {
+    const l = loadout(roster, key, null, null, [], []);
+    const why = [...l.sp, ...l.gadget, ...l.gears].flatMap((o) => o.why).join(' / ');
+    assert.doesNotMatch(why, /둘 다|이 맵|부시 \d/, why);
+    assert.ok(l.gears.slice(0, 2).every((g) => g.why.length > 0), key);
+  }
+  const l = loadout(roster, 'COLT', 'Hard Rock Mine', 'gemGrab', [], []);
+  assert.ok(l.gears.find((g) => g.name === 'VISION')!.why.some((w) => w.includes('18%')), JSON.stringify(l.gears));
+});
+
 test('the chosen language reaches every text the engine writes', () => {
   try {
     setLang('en');

@@ -5,7 +5,7 @@ import { turnInfo } from '../../../shared/draftOrder.ts';
 import type { DraftAnalysis, DraftState } from '../../../shared/types.ts';
 import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { api } from './api.ts';
-import { applySnapshot, type Board, byHand, compact, EMPTY, type Kind, looksNew, pickCount, type Snapshot, steps } from './board.ts';
+import { type Board, byHand, compact, EMPTY, follow, type Kind, pickCount, screenGone, type Snapshot, startTrack, steps, type Track } from './board.ts';
 import { type Friend, friendsOn } from './party.ts';
 import { useApp } from './store.tsx';
 import { sleep } from './ticker.ts';
@@ -17,13 +17,9 @@ export interface Slot {
 /** Who plays one of our seats: the player, a friend from the party (perhaps only guessed), or nobody known. */
 export type Owner = { who: 'me' } | { who: 'friend'; friend: Friend; guessed: boolean } | null;
 const BOARD_KEY = 'draftlab.board';
-/** How long live frames must agree before the board is cleared for a new match. */
-const NEW_FRAMES = 3;
-const NEW_MS = 2000;
-/** After the last pick comes the preparation screen; nothing read there may clear the board. */
-const PREP_MS = 25_000;
 
-export function useDraft() {
+/** overGame: the window over the game, where the screen alone says which match it is. */
+export function useDraft(overGame = false) {
   const { maps, mains, inventory, party } = useApp();
   const [board, setBoardRaw] = useState<Board>(() => {
     try {
@@ -40,19 +36,26 @@ export function useDraft() {
     });
   }, []);
   const [analysis, setAnalysis] = useState<DraftAnalysis | null>(null);
+  /** The draft the advice was worked out for: while it is another one, the advice is still being made. */
+  const [advised, setAdvised] = useState<DraftState | null>(null);
   const [err, setErr] = useState('');
   const [retry, setRetry] = useState(0);
   /** true: the draft screen is showing, false: another screen, null: nothing is being watched. */
-  const [screen, setScreen] = useState<boolean | null>(null);
+  const [screen, setScreenRaw] = useState<boolean | null>(null);
+  /** It is open whether the screen still shows the match on the board. */
+  const [doubt, setDoubt] = useState<Track['doubt']>(null);
   const [wishes, setWishes] = useState<(string | null)[]>([null, null, null]);
   /** The board that was cleared for a new match, so the user can take it back. */
   const [undo, setUndo] = useState<Board | null>(null);
   const [recorded, setRecorded] = useState('');
   const boardRef = useRef(board);
   boardRef.current = board;
-  const newFrames = useRef(0);
-  const newSince = useRef(0);
-  const fullAt = useRef(0);
+  const track = useRef<Track | null>(null);
+  track.current ??= startTrack(board, overGame);
+  const setScreen = useCallback((on: boolean | null) => {
+    setScreenRaw(on);
+    if (on === false) track.current = screenGone(track.current!, Date.now());
+  }, []);
   /** A change the user made by hand: recognition must not write its old answer back over it. */
   const edit = useCallback((f: (b: Board) => Board) => setBoard((b) => byHand(b, f)), [setBoard]);
 
@@ -96,7 +99,8 @@ export function useDraft() {
   const owned = useMemo(() => {
     const m: Record<string, Inventory> = {};
     board.ally.forEach((k, i) => {
-      const o = ownerOf(i);
+      // Until the player's own seat is known, a brawler of ours may be a teammate's.
+      const o = board.mySeat === null && !(board.owners ?? [])[i] ? null : ownerOf(i);
       // A guess is not enough for a brawler already picked: it may be a stranger's.
       const inv = o?.who === 'me' ? inventory : o?.who === 'friend' && !o.guessed ? o.friend.inv : null;
       if (k && inv) m[k] = inv;
@@ -116,6 +120,7 @@ export function useDraft() {
         .then((a) => {
           if (ac.signal.aborted) return;
           setAnalysis(a);
+          setAdvised(state);
           setErr('');
         })
         .catch((e) => {
@@ -132,12 +137,6 @@ export function useDraft() {
   }, [state, mainsNow, mine, owner, retry]);
 
   const picks = pickCount(board);
-  const opened = useRef(true);
-  useEffect(() => {
-    // A board that was already full when the page opened is an old match, not a preparation screen.
-    fullAt.current = picks === 6 && !opened.current ? Date.now() : 0;
-    opened.current = false;
-  }, [picks === 6]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ti = turnInfo(board.firstPick, state.ally.length, state.enemy.length);
   const banPhase = board.phase === 'ban' && picks === 0;
@@ -173,25 +172,22 @@ export function useDraft() {
       return { ...b, bans: without(b.bans), ally: without(b.ally), enemy: without(b.enemy) };
     });
 
-  /** One recognised frame: clear the board if it is a new match, then fill in what is final. */
+  /** One recognised frame: a new board if it is a new match, then what is final is filled in. */
   const onSnapshot = useCallback(
     (s: Snapshot) => {
       const b = boardRef.current;
-      const inPrep = fullAt.current > 0 && Date.now() - fullAt.current < PREP_MS;
-      newFrames.current = looksNew(b, s) && (s.still || !inPrep) ? newFrames.current + 1 : 0;
-      // Another map's name has already been read twice, so it needs fewer frames.
-      const otherMap = !!s.map && !!b.read.map && s.map !== b.read.map;
-      if (newFrames.current === 1) newSince.current = performance.now();
-      const held = performance.now() - newSince.current;
-      const fresh = s.still ? newFrames.current > 0 : newFrames.current >= (otherMap ? NEW_FRAMES - 1 : NEW_FRAMES) && held >= (otherMap ? NEW_MS / 3 : NEW_MS * 0.75);
-      // Half-way through deciding, do not mix two matches on one board.
-      if (newFrames.current > 0 && !fresh) return;
-      if (fresh) {
-        newFrames.current = 0;
-        setUndo(b);
+      const { track: next, old } = follow({ ...track.current!, board: b }, s, maps, Date.now());
+      track.current = next;
+      setDoubt(next.doubt);
+      if (old) {
+        setUndo(old);
         setRecorded('');
+        setAnalysis(null);
       }
-      setBoard((x) => applySnapshot(fresh ? { ...EMPTY } : x, s, maps));
+      if (next.board !== b) {
+        boardRef.current = next.board;
+        setBoard(() => next.board);
+      }
       setWishes((w) => (w.join() === s.wishes.join() ? w : s.wishes));
     },
     [maps, setBoard],
@@ -221,7 +217,7 @@ export function useDraft() {
   };
 
   return {
-    board, setBoard, edit, state, analysis, err, screen, setScreen, wishes, undo, setUndo, takeBack, recorded, record,
+    board, setBoard, edit, state, analysis, doubt, thinking: advised !== state || !!err, err, screen, setScreen, wishes, undo, setUndo, takeBack, recorded, record,
     picks, banPhase, done, order, taken, turn: ti.turn, nextSlot, place, remove, onSnapshot, reset,
     ownerOf, turnOwner, turnSeat: nextAlly, owned, setOwner, partyOn: on,
     /** The preparation screen has no draft layout: all picks are in, or the draft screen left with one unread. */

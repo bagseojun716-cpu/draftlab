@@ -1,0 +1,40 @@
+# Looks every hour whether matches are still being collected, starts a stopped collection again, and keeps one issue
+# open for as long as something is wrong (GitHub mails it to the owner). It never collects anything itself.
+name: 수집 확인
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: watch
+  cancel-in-progress: false
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # To read the runs and start one.
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, sparse-checkout: scripts }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_FILE: report.txt
+          TITLE: 경기 수집에 문제가 있어요
+        run: |
+          code=0
+          node scripts/check-collect.mjs --fix || code=$?
+          if [ "$code" -gt 1 ]; then exit "$code"; fi
+          cat report.txt >> "$GITHUB_STEP_SUMMARY"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+          if [ "$code" = 1 ] && [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file report.txt --assignee "$GITHUB_REPOSITORY_OWNER"
+          elif [ "$code" = 0 ] && [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file report.txt
+            gh issue close "$open" --repo "$GITHUB_REPOSITORY"
+          fi

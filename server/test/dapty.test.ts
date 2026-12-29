@@ -12,6 +12,7 @@ import { type Bundle, unpackAbilities, unpackRoster, unpackStats, unpackTop } fr
 import { provideFacts } from '../../shared/engine/facts.ts';
 import type { Inventory, OwnedBrawler } from '../../shared/engine/inventory.ts';
 import { MetaModel } from '../../shared/engine/model.ts';
+import { tierList } from '../../shared/engine/service.ts';
 import { setLang } from '../../shared/i18n.ts';
 
 // The statistics that ship with the app: real names, real maps.
@@ -229,4 +230,12 @@ test('own games are read from the battle log, each once, and friendlies left out
 test('a few lucky games do not make a best brawler', () => {
   const g = (n: number, wins: number): PlayedGame[] => Array.from({ length: n }, (_, i) => ({ t: i + 1, type: 'ranked', mode: 'heist', map: '', brawler: 'A', win: i < wins ? 1 : -1, change: 0 }));
   assert.ok(settled(tally(g(30, 21))) > settled(tally(g(3, 3))));
+});
+
+test('Dapty names the same strongest brawlers, in the same order, as the meta tab', () => {
+  for (const [q, ctx] of [['요즘 누가 강해?', { map: null, mode: null }], ['하이스트 추천', { map: null, mode: 'heist' }]] as const) {
+    const block = ask(q).blocks.find((b) => b.kind === 'brawlers');
+    assert.ok(block?.kind === 'brawlers', q);
+    assert.deepEqual(block.rows.map((r) => r.brawler), tierList(model, roster, ctx).filter((r) => r.sample >= 30).slice(0, block.rows.length).map((r) => r.brawler), q);
+  }
 });

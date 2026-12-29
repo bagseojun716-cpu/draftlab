@@ -1,6 +1,7 @@
 import { t } from '../../../shared/i18n.ts';
 import { useEffect, useState } from 'react';
 import { native, nativeStatus } from '../lib/native.ts';
+import { Reactor } from './Reactor.tsx';
 
 const REPO = import.meta.env.VITE_REPO;
 const newer = (a: string, b: string) => {
@@ -25,15 +26,19 @@ function useUpdate(version: string | undefined): string | null {
   return tag;
 }
 
+/** Several pages listen at once, and one of them closing must not silence the others. */
+const watching = new Set<() => void>();
+
 export function useNative() {
   const [st, setSt] = useState(nativeStatus);
   useEffect(() => {
-    window.__onNativeStatus = () => setSt(nativeStatus());
     const onShow = () => setSt(nativeStatus());
+    watching.add(onShow);
+    window.__onNativeStatus = () => watching.forEach((f) => f());
     document.addEventListener('visibilitychange', onShow);
     return () => {
       document.removeEventListener('visibilitychange', onShow);
-      delete window.__onNativeStatus;
+      watching.delete(onShow);
     };
   }, []);
   return { st, refresh: () => setSt(nativeStatus()) };
@@ -54,7 +59,8 @@ export function StartCard({ hasCollection }: { hasCollection: boolean }) {
       )}
       {st.running ? (
         <>
-          <p>
+          <Reactor label={t('게임 화면을 읽는 중', 'Reading the game screen')} busy />
+          <p className="go-text">
             {t(
               '게임 화면을 읽고 있어요. 경쟁전 밴/픽 화면이 뜨면 위쪽 가운데에 추천 바가 나타나고 전투가 시작되면 사라져요.',
               'Reading the game screen. When the ranked ban/pick screen opens, the advice bar appears at the top in the middle, and it goes away when the battle starts.',
@@ -66,6 +72,33 @@ export function StartCard({ hasCollection }: { hasCollection: boolean }) {
         </>
       ) : (
         <>
+          {st.overlayAllowed ? (
+            <>
+              <Reactor
+                label={t('드래프트 시작', 'Start a draft')}
+                onClick={() => n.start()}
+                note={t(
+                  '화면 캡처를 허용할지 물으면 ‘전체 화면’을 고르세요. 화면은 폰 안에서만 읽고 저장하거나 보내지 않아요.',
+                  'When asked about screen capture, choose “Entire screen”. The screen is read on the phone only, never saved or sent.',
+                )}
+              />
+            </>
+          ) : (
+            <>
+              <Reactor
+                plain
+                label={t('표시 허용하러 가기', 'Go and allow it')}
+                onClick={() => n.openOverlaySettings()}
+                note={t(
+                  '‘제한된 설정’이라고 막히면 앱 정보 오른쪽 위 점 세 개에서 ‘제한된 설정 허용’을 먼저 눌러 주세요.',
+                  'If it says “Restricted setting”, first tap “Allow restricted settings” under the three dots at the top right of App info.',
+                )}
+              />
+              <button className="btn ghost small-btn" onClick={() => n.openAppInfo()}>
+                {t('앱 정보 열기', 'Open App info')}
+              </button>
+            </>
+          )}
           <ol className="go-steps">
             <li className={st.overlayAllowed ? 'done' : ''}>
               <b>{st.overlayAllowed ? '✓' : 1}</b>
@@ -76,34 +109,6 @@ export function StartCard({ hasCollection }: { hasCollection: boolean }) {
               <span>{t('내 브롤러 불러오기 (선택)', 'Load my brawlers (optional)')}</span>
             </li>
           </ol>
-          {st.overlayAllowed ? (
-            <>
-              <button className="btn hot holo" onClick={() => n.start()}>
-                {t('게임 위에서 시작', 'Start over the game')}
-              </button>
-              <p className="small muted">
-                {t(
-                  '화면 캡처를 허용할지 물으면 ‘전체 화면’을 고르세요. 화면은 폰 안에서만 읽고 저장하거나 보내지 않아요.',
-                  'When asked about screen capture, choose “Entire screen”. The screen is read on the phone only, never saved or sent.',
-                )}
-              </p>
-            </>
-          ) : (
-            <>
-              <button className="btn hot" onClick={() => n.openOverlaySettings()}>
-                {t('표시 허용하러 가기', 'Go and allow it')}
-              </button>
-              <p className="small muted">
-                {t(
-                  '‘제한된 설정’이라고 막히면 앱 정보 오른쪽 위 점 세 개에서 ‘제한된 설정 허용’을 먼저 눌러 주세요.',
-                  'If it says “Restricted setting”, first tap “Allow restricted settings” under the three dots at the top right of App info.',
-                )}
-              </p>
-              <button className="btn ghost small-btn" onClick={() => n.openAppInfo()}>
-                {t('앱 정보 열기', 'Open App info')}
-              </button>
-            </>
-          )}
         </>
       )}
     </section>

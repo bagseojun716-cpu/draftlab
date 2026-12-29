@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0b10" />
-    <title>DraftLab · 브롤스타즈 경쟁전 밴픽 도우미</title>
-    <meta name="description" content="브롤스타즈 경쟁전 밴·픽 화면 위에 맵과 상대 픽에 맞는 추천을 바로 띄워 주는 무료 팬 앱이에요." />
-    <meta property="og:title" content="DraftLab · 브롤스타즈 경쟁전 밴픽 도우미" />
-    <meta property="og:description" content="밴픽 화면 위에, 다음 픽이 떠요. 맵과 상대 픽에 맞춘 추천을 숫자와 함께 보여주는 무료 팬 앱." />
+    <title>DraftLab, 브롤스타즈 경쟁전 밴픽 도우미</title>
+    <meta name="description" content="상대를 고르면 맞설 픽이 나와요. 브롤스타즈 경쟁전 밴픽 화면을 읽고 추천을 게임 위에 띄워 주는 무료 팬 앱이에요." />
+    <meta property="og:title" content="상대를 고르면, 맞설 픽이 나와요" />
+    <meta property="og:description" content="DraftLab은 브롤스타즈 경쟁전 밴픽을 돕는 무료 팬 앱이에요. 홈페이지에서 바로 해 보세요." />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/favicon-64.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -20,208 +20,143 @@
         <span>DraftLab</span>
       </a>
       <nav class="nav" aria-label="이 페이지">
-        <a href="#how">쓰는 법</a>
-        <a href="#features">기능</a>
-        <a href="#data">자료</a>
+        <a href="#why">추천 이유</a>
+        <a href="#app">게임에서 쓰기</a>
+        <a href="#dapty">댑티</a>
         <a href="#install">설치</a>
       </nav>
       <a class="get small" data-apk href="#install">앱 받기</a>
     </header>
 
     <main id="main">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <h1 id="hero-title"><span>밴픽 화면 위에,</span> <span>다음 픽이 떠요.</span></h1>
-          <p class="lede">
-            DraftLab은 브롤스타즈 경쟁전의 밴·픽 화면을 읽고, 맵과 상대 픽에 맞는 픽과 밴을 게임 위 작은 창에 바로 띄워 주는 무료 팬 앱이에요.
-          </p>
-          <div class="ctas">
-            <a class="get" data-apk href="#install">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
-              안드로이드 앱 받기
-            </a>
-            <a class="ghost" href="../">웹에서 먼저 써보기</a>
+      <!-- The first screen is a draft the visitor plays. Until the data arrives it shows one still example. -->
+      <section class="play" aria-labelledby="play-title">
+        <div class="stage" data-stage>
+          <div class="field foe"></div>
+          <div class="field own"></div>
+          <h1 id="play-title"><span>상대를 고르면,</span> <span>맞설 픽이 나와요.</span></h1>
+
+          <div class="side foe" aria-hidden="true">
+            <p class="word" data-word="foe">에드거</p>
+            <div class="figures" data-figures="foe"><img src="https://cdn.brawlify.com/brawlers/model/16000043.png" alt="" /></div>
           </div>
-          <p class="fine" data-release>무료 · 안드로이드 10 이상</p>
+          <div class="side own" aria-hidden="true">
+            <p class="word" data-word="own">거스</p>
+            <div class="figures" data-figures="own"><img src="https://cdn.brawlify.com/brawlers/model/16000061.png" alt="" /></div>
+            <p class="points" data-points hidden></p>
+          </div>
+
+          <ul class="chosen" data-chosen aria-label="고른 상대"></ul>
+          <ol class="answers" data-answers aria-label="추천 픽"></ol>
+        </div>
+        <p class="sr" aria-live="polite" data-said></p>
+
+        <div class="tray" data-tray hidden>
+          <div class="tray-head">
+            <h2>상대 픽 <small>3명까지 고를 수 있어요</small></h2>
+            <label class="map">맵 <select data-map></select></label>
+          </div>
+          <div class="faces" data-faces></div>
         </div>
 
-        <figure class="board" aria-label="예시 장면: 상대가 거스를 고르자 DraftLab 창이 애쉬 86점을 추천하고, 애쉬를 고르는 모습">
-          <div class="screen">
+        <div class="pitch">
+          <p>DraftLab은 브롤스타즈 경쟁전의 밴픽 화면을 읽고, 맞설 픽을 게임 위 작은 창에 띄워 주는 무료 팬 앱이에요. 여기 나오는 추천은 웹 버전과 똑같이 계산해요.</p>
+          <div class="ctas">
+            <a class="get" data-apk href="#install">안드로이드 앱 받기</a>
+            <a class="ghost" href="../">웹에서 쓰기</a>
+            <p class="fine" data-release>무료, 안드로이드 10 이상</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="why" id="why" aria-labelledby="why-title" data-why hidden>
+        <h2 id="why-title"><span data-pick></span>, 왜 <span data-score></span>점일까요?</h2>
+        <p class="sub">평균 픽은 50점이에요. 고른 상대와 맵에 얼마나 맞는지에 따라 점수가 오르거나 내려요.</p>
+        <div class="why-body">
+          <ol class="stairs" data-stairs></ol>
+          <div class="proof">
+            <h3>이 픽의 기록</h3>
+            <ul data-facts></ul>
+            <h3>들고 갈 세팅</h3>
+            <dl class="kit" data-kit></dl>
+            <p class="note" data-kit-note></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ingame" id="app" aria-labelledby="app-title">
+        <div class="ingame-copy">
+          <h2 id="app-title">게임에서는 저절로 채워져요</h2>
+          <p class="sub">앱이 밴픽 화면을 보고 맵과 픽을 스스로 채워요. 새 판이 시작되면 저절로 비워요.</p>
+        </div>
+        <figure class="board">
+          <div class="screen" aria-hidden="true">
             <div class="board-top">
-              <span class="board-map">하드 록 마인</span>
-              <span class="board-mode">젬 그랩 · 경쟁전</span>
+              <span class="board-map" data-board-map>Double Swoosh</span>
+              <span class="board-mode" data-board-mode>젬 그랩</span>
             </div>
             <div class="teams">
-              <div class="team ally">
-                <span class="slot" data-slot="ally-0"><i>2</i></span>
-                <span class="slot"><i>3</i></span>
-                <span class="slot"><i>6</i></span>
-              </div>
-              <span class="vs" aria-hidden="true">VS</span>
-              <div class="team enemy">
-                <span class="slot" data-slot="enemy-0"><i>1</i></span>
-                <span class="slot"><i>4</i></span>
-                <span class="slot"><i>5</i></span>
-              </div>
+              <div class="team ally"><span class="slot" data-slot="own"></span><span class="slot"></span><span class="slot"></span></div>
+              <span class="vs">VS</span>
+              <div class="team enemy"><span class="slot" data-slot="foe-0"></span><span class="slot" data-slot="foe-1"></span><span class="slot" data-slot="foe-2"></span></div>
             </div>
-            <div class="bans" aria-hidden="true">
-              <img alt="" data-id="16000011" /><img alt="" data-id="16000012" /><img alt="" data-id="16000042" />
-              <span class="ban-gap"></span>
-              <img alt="" data-id="16000043" /><img alt="" data-id="16000038" /><img alt="" data-id="16000030" />
-            </div>
-            <div class="turn" data-turn>상대가 고르는 중</div>
-
-            <div class="overlay" data-overlay>
-              <div class="ov-head">
-                <img src="/emblem.png" alt="" width="18" height="18" />
-                <span data-ov-title>추천 픽</span>
-              </div>
-              <ol class="ov-list">
-                <li class="first"><img alt="" data-ov="0" /><b data-score="0">81</b></li>
-                <li><img alt="" data-ov="1" /><b data-score="1">78</b></li>
-                <li><img alt="" data-ov="2" /><b data-score="2">76</b></li>
-              </ol>
-              <p class="ov-why" data-why>맵 승률 · 통산 · 상성</p>
+            <div class="turn">내 차례</div>
+            <div class="overlay">
+              <div class="ov-head"><img src="/emblem.png" alt="" /><span>추천 픽</span></div>
+              <ol class="ov-list" data-ov></ol>
             </div>
           </div>
-          <figcaption>예시 장면</figcaption>
+          <figcaption>위에서 고른 밴픽으로 그린 예시예요. 실제 게임 화면이 아니에요.</figcaption>
         </figure>
+        <ul class="promises">
+          <li><b>화면은 폰 안에서만 읽어요.</b> 어디에도 보내지 않아요.</li>
+          <li><b>게임을 대신 누르지 않아요.</b> 보여주기만 하고, 고르는 건 직접 해요.</li>
+          <li><b>내 브롤러로 추천해요.</b> 플레이어 태그를 넣으면 가진 브롤러 안에서 골라요.</li>
+        </ul>
       </section>
 
-      <section class="now" id="data" aria-labelledby="now-title">
-        <h2 id="now-title">지금 추천이 쓰는 자료</h2>
-        <dl class="figs">
-          <div>
-            <dt>최근 21일 경쟁전</dt>
-            <dd data-fig="matches">—</dd>
-            <span class="fig-note">공식 API로 2시간마다 새로 모아요</span>
-          </div>
-          <div>
-            <dt>그중 마스터 이상</dt>
-            <dd data-fig="top">—</dd>
-            <span class="fig-note">따로 집계해서 같이 보여줘요</span>
-          </div>
-          <div>
-            <dt>승패 적중률</dt>
-            <dd data-fig="accuracy">—</dd>
-            <span class="fig-note" data-fig="holdout">가장 최근 경기로 검증해요</span>
-          </div>
-          <div>
-            <dt>가장 최근 경기</dt>
-            <dd data-fig="newest">—</dd>
-            <span class="fig-note">공식 브롤스타즈 API</span>
-          </div>
-        </dl>
+      <section class="after" id="dapty" aria-labelledby="dapty-title">
+        <div class="after-copy">
+          <h2 id="dapty-title">게임이 끝나면 댑티에게 물어보세요</h2>
+          <p class="sub">댑티는 계정 성장을 돕는 챗봇이에요. 내 브롤러와 전적을 보고 다음에 키울 브롤러와 코인 쓸 곳을 알려줘요.</p>
+          <ul class="asks">
+            <li>다음 만렙 누구부터?</li>
+            <li>코인 5000으로 뭐 할까?</li>
+            <li>애쉬 세팅 알려줘</li>
+          </ul>
+          <a class="ghost" href="../#dapty">댑티 열기</a>
+          <p class="fine">기본 답변은 키 없이 돼요. 자유로운 AI 대화는 만 18세 이상이 무료 Groq 키를 넣으면 쓸 수 있어요.</p>
+        </div>
+        <div class="phone"><img src="/home/dapty.jpg" alt="댑티 대화: 다음 만렙 누구부터라는 질문에 애쉬부터라고 답하고, 드는 코인과 파워 포인트를 보여주는 모습" loading="lazy" width="390" height="844" /></div>
       </section>
 
-      <section class="how" id="how" aria-labelledby="how-title">
-        <h2 id="how-title">쓰는 법은 세 단계예요</h2>
-        <ol class="steps">
-          <li>
-            <h3>게임 위에서 시작</h3>
-            <p>앱에서 버튼 하나로 화면 공유를 켜요. 화면은 폰 안에서만 읽고 어디에도 보내지 않아요.</p>
-          </li>
-          <li>
-            <h3>경쟁전 밴픽 들어가기</h3>
-            <p>맵, 픽 순서, 밴, 이미 고른 브롤러를 알아서 채워요. 새 판이 시작되면 저절로 비워요.</p>
-          </li>
-          <li>
-            <h3>내 차례에 고르기</h3>
-            <p>게임 위에 뜬 추천 중 하나를 골라요. 왜 좋은지 맵 승률, 판수, 상성으로 같이 보여줘요.</p>
-          </li>
-        </ol>
-      </section>
-
-      <section class="features" id="features" aria-labelledby="features-title">
-        <h2 id="features-title" class="sr">기능</h2>
-
-        <article class="feature">
-          <div class="phone"><img src="/home/draft.jpg" alt="드래프트 화면: 애쉬 68점, 맵 승률 52.5%, 상대·맵·메타·보유 상태가 점수를 얼마나 올리고 내렸는지 막대로 보여주는 모습" loading="lazy" width="390" height="844" /></div>
-          <div class="feature-text">
-            <h3>상대와 맵에 맞춘 추천</h3>
-            <p>
-              상대가 고른 브롤러에 강한지, 이 맵에서 잘 이기는지, 요즘 메타에서 어떤지를 합쳐 100점 만점으로 매겨요. 이유는 맵 승률, 통산 판수, 마스터 이상 승률, 상성처럼 숫자로 보여줘요.
-            </p>
-            <figure class="mix" aria-label="픽 점수 비율: 상대 픽 40%, 맵 35%, 요즘 메타 20%, 우리 팀 시너지 5%">
-              <div class="mix-bar" aria-hidden="true">
-                <span style="flex-grow: 40">40%</span><span style="flex-grow: 35">35%</span><span style="flex-grow: 20">20%</span><span style="flex-grow: 5"></span>
-              </div>
-              <figcaption class="mix-legend">
-                <span><i class="m0"></i>상대 픽</span><span><i class="m1"></i>맵</span><span><i class="m2"></i>요즘 메타</span><span><i class="m3"></i>우리 팀 시너지 5%</span>
-              </figcaption>
-            </figure>
-          </div>
-        </article>
-
-        <article class="feature flip">
-          <div class="phone"><img src="/home/upgrade.jpg" alt="다음 만렙 추천: 1위 애쉬 파워 10에서 11, 통산 55,904판 승률 52.8%, 강한 맵 14개" loading="lazy" width="390" height="844" /></div>
-          <div class="feature-text">
-            <h3>내가 가진 브롤러로</h3>
-            <p>
-              플레이어 태그로 계정을 불러오면 가진 브롤러 안에서만 추천하고, 빠진 스타파워·가젯·기어는 점수에서 빼요. 다음에 만렙으로 키울 브롤러도 순서대로 골라줘요.
-            </p>
-            <p class="aside">여러 계정을 저장해 두고 한 번에 바꿀 수 있고, 팀 경쟁전에서는 친구 차례에 친구가 가진 브롤러로 추천해요.</p>
-          </div>
-        </article>
-
-        <article class="feature">
-          <div class="phone"><img src="/home/meta.jpg" alt="메타 분포도: 브롤러마다 승률과 픽률을 점으로 보여주는 차트" loading="lazy" width="390" height="844" /></div>
-          <div class="feature-text">
-            <h3>메타를 숫자로</h3>
-            <p>최근 21일 경쟁전을 브롤러마다 승률과 픽률로 펼쳐 보여요. 맵·모드별로 좁히거나, 마스터 이상 경기만 따로 볼 수 있어요.</p>
-            <p class="aside">픽을 고른 뒤에는 그 맵과 상대에 맞는 스타파워, 가젯, 기어도 골라줘요.</p>
-          </div>
-        </article>
-
-        <article class="feature flip">
-          <div class="phone"><img src="/home/dapty.jpg" alt="댑티 대화: 다음 만렙 누구부터라는 질문에 애쉬부터라고 답하고, 드는 코인과 파워 포인트를 보여주는 모습" loading="lazy" width="390" height="844" /></div>
-          <div class="feature-text">
-            <h3>키우는 법은 댑티에게</h3>
-            <p>댑티는 계정 성장을 돕는 챗봇이에요. 누구부터 키울지, 코인을 어디에 쓸지 내 브롤러와 전적을 보고 답해요.</p>
-            <p class="aside">무료 Groq 키를 넣으면 자유롭게 물어볼 수도 있어요. 키는 만 18세 이상만 만들 수 있어요.</p>
-          </div>
-        </article>
+      <section class="data" id="data" aria-labelledby="data-title">
+        <h2 id="data-title" class="sr">추천에 쓰는 자료</h2>
+        <p class="count"><b data-fig="matches">260만</b>판</p>
+        <p class="sub">최근 21일 동안 모은 경쟁전 기록이에요. 공식 브롤스타즈 API로 2시간마다 새 경기를 더해요.<span data-fig="newest"></span><span data-fig="top"></span></p>
+        <p class="sub" data-fig="accuracy"></p>
       </section>
 
       <section class="install" id="install" aria-labelledby="install-title">
         <div class="install-head">
           <h2 id="install-title">설치</h2>
-          <p>안드로이드 10 이상에서 돼요. 아이폰과 PC에서는 웹 버전에 맵과 픽을 직접 넣어 쓸 수 있어요.</p>
+          <p class="sub">안드로이드 10 이상에서 돼요. 아이폰과 PC에서는 웹 버전에 맵과 픽을 직접 넣어 쓸 수 있어요.</p>
           <div class="ctas">
-            <a class="get" data-apk href="#install">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
-              APK 받기
-            </a>
-            <a class="ghost" href="../">웹 버전 열기</a>
+            <a class="get" data-apk href="#install">앱 파일 받기</a>
+            <a class="ghost" href="../">웹에서 쓰기</a>
+            <p class="fine" data-release>무료, 안드로이드 10 이상</p>
           </div>
-          <p class="fine" data-release>무료 · 안드로이드 10 이상</p>
         </div>
-        <ol class="steps install-steps">
-          <li>
-            <h3>APK 받기</h3>
-            <p>위 버튼으로 받아요. 새 버전이 나오면 앱 안에서 알려줘요.</p>
-          </li>
-          <li>
-            <h3>설치 허용</h3>
-            <p>처음 한 번, 받은 브라우저나 파일 앱에 ‘출처를 알 수 없는 앱 설치’를 허용해요.</p>
-          </li>
-          <li>
-            <h3>권한 켜기</h3>
-            <p>다른 앱 위에 표시(추천 창), 화면 녹화(밴픽 화면 읽기), 알림(실행 중 표시)을 허용해요.</p>
-          </li>
-          <li>
-            <h3>내 브롤러 불러오기 <span class="opt">선택</span></h3>
-            <p>developer.brawlstars.com에서 허용 IP를 45.79.218.79로 만든 API 키와 플레이어 태그를 넣어요.</p>
-          </li>
+        <ol class="steps">
+          <li><h3>앱 파일 받기</h3><p>새 버전이 나오면 앱 안에서 알려줘요.</p></li>
+          <li><h3>설치 허용하기</h3><p>처음 한 번, 받은 브라우저나 파일 앱에 ‘출처를 알 수 없는 앱 설치’를 허용해요.</p></li>
+          <li><h3>권한 켜기</h3><p>추천 창을 띄우는 ‘다른 앱 위에 표시’, 밴픽을 읽는 ‘화면 녹화’, 실행을 알리는 ‘알림’이에요.</p></li>
+          <li><h3>내 브롤러 불러오기</h3><p>안 해도 쓸 수 있어요. developer.brawlstars.com에서 허용 IP를 45.79.218.79로 만든 API 키와 플레이어 태그를 넣어요.</p></li>
         </ol>
       </section>
 
       <section class="faq" aria-labelledby="faq-title">
         <h2 id="faq-title">자주 묻는 것</h2>
-        <details>
-          <summary>게임을 대신 조작하나요?</summary>
-          <p>아니요. 화면을 읽어서 추천만 보여주고, 게임을 누르거나 바꾸지 않아요. 고르는 건 직접 해요.</p>
-        </details>
         <details>
           <summary>돈이 드나요?</summary>
           <p>아니요. 무료이고 광고도 없어요.</p>
@@ -231,24 +166,19 @@
           <p>아니요. 슈퍼셀과 관계없는 팬이 만든 도구예요.</p>
         </details>
         <details>
-          <summary>추천은 어떤 자료로 하나요?</summary>
-          <p>
-            공식 브롤스타즈 API로 경쟁전 기록을 2시간마다 모아 최근 21일을 써요. 랭크가 높은 경기는 따로도 집계해요. 앱에서는 드래프트하는 맵의 Brawl Planet 경쟁전 통계도 함께 써요.
-          </p>
+          <summary>추천대로 고르면 이기나요?</summary>
+          <p>꼭 그렇지는 않아요. 많은 경기에서 어떤 픽이 더 자주 이겼는지를 보여주는 참고 자료예요.</p>
         </details>
         <details>
           <summary>내 화면이나 계정 정보가 어디로 가나요?</summary>
-          <p>화면은 폰 안에서만 읽어요. 불러온 계정 정보와 API 키도 그 기기에만 저장돼요. 댑티 AI 대화를 켜고 직접 물어보면, 그 대화와 답에 필요한 내 브롤러·전적이 AI 회사 Groq로 가요.</p>
+          <p>화면은 폰 안에서만 읽어요. 불러온 계정 정보와 API 키도 그 기기에만 저장돼요. 댑티 AI 대화를 켜고 직접 물어보면, 그 대화와 답에 필요한 내 브롤러와 전적이 AI 회사 Groq로 가요.</p>
         </details>
       </section>
     </main>
 
     <footer class="foot">
       <div class="foot-row">
-        <span class="logo">
-          <img src="/emblem.png" alt="" width="26" height="26" />
-          <span>DraftLab</span>
-        </span>
+        <span class="logo"><img src="/emblem.png" alt="" width="26" height="26" /><span>DraftLab</span></span>
         <a data-repo href="https://github.com/">소스 코드</a>
       </div>
       <p class="legal">

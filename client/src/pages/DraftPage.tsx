@@ -1,11 +1,12 @@
 import { t } from '../../../shared/i18n.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Side } from '../../../shared/types.ts';
 import { BrawlerPicker } from '../components/BrawlerPicker.tsx';
-import { CapturePanel } from '../components/CapturePanel.tsx';
+import { CapturePanel, type Launch } from '../components/CapturePanel.tsx';
 import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { LoadoutPanel } from '../components/LoadoutPanel.tsx';
 import { MapCard } from '../components/MapCard.tsx';
+import { Reactor } from '../components/Reactor.tsx';
 import { type RecKind, RecList } from '../components/RecList.tsx';
 import { Stage } from '../components/Stage.tsx';
 import { native } from '../lib/native.ts';
@@ -51,6 +52,20 @@ export function DraftPage({ visible }: { visible: boolean }) {
   const [active, setActive] = useState<Slot | null>(null);
   const [tab, setTab] = useState<RecKind | null>(null);
   const [manual, setManual] = useState(false);
+  const [launch, setLaunch] = useState<Launch>({ start: null, live: false, status: '' });
+  const mapBox = useRef<HTMLSelectElement>(null);
+  /** Started by hand: once the map is chosen, the first slot opens by itself. */
+  const byHand = useRef(false);
+  const startByHand = () => {
+    byHand.current = true;
+    mapBox.current?.scrollIntoView({ block: 'center' });
+    mapBox.current?.focus();
+    try {
+      mapBox.current?.showPicker();
+    } catch {
+      /* older browsers: the box has the focus, one more tap opens it */
+    }
+  };
   const inApp = !!native();
 
   const autoTab: RecKind = banPhase ? 'ban' : 'pick';
@@ -136,9 +151,22 @@ export function DraftPage({ visible }: { visible: boolean }) {
               <MapCard note={analysis.mapNote} auto={!!board.map && board.read.map === board.map} />
             </ErrorBoundary>
           ) : (
-            <section>
-              <h1 className="map-title">{t('맵을 골라 주세요', 'Choose the map')}</h1>
-              <p className="map-line">{t('밴/픽 화면을 읽으면 자동으로 채워져요', 'It fills in by itself when the ban/pick screen is read')}</p>
+            <section className="launch">
+              <div>
+                <h1 className="map-title">{t('드래프트', 'Draft')}</h1>
+                <p className="map-line">
+                  {launch.live
+                    ? launch.status
+                    : launch.start
+                      ? t('게임 화면을 공유하면 맵과 밴, 픽이 저절로 채워져요. 아래에서 직접 골라도 돼요.', 'Share the game screen and the map, bans and picks fill in by themselves. You can also choose them below.')
+                      : t('맵을 고르고 밴과 픽을 차례로 눌러 주세요.', 'Choose the map, then tap in the bans and picks.')}
+                </p>
+              </div>
+              <Reactor
+                label={launch.live ? t('게임 화면을 읽는 중', 'Reading the game screen') : t('드래프트 시작', 'Start a draft')}
+                busy={launch.live}
+                onClick={launch.live ? undefined : (launch.start ?? startByHand)}
+              />
             </section>
           )}
           <Stage board={board} analysis={analysis} wishes={d.wishes} done={d.done} banPhase={banPhase} active={active} onSlot={setActive} ownerOf={d.ownerOf} />
@@ -169,11 +197,14 @@ export function DraftPage({ visible }: { visible: boolean }) {
             {(manual || !board.map) && (
               <div className="panel manual">
                 <select
+                  ref={mapBox}
                   aria-label={t('맵', 'Map')}
                   value={board.map ?? ''}
                   onChange={(e) => {
                     const m = maps.find((x) => x.name === e.target.value);
                     edit((b) => ({ ...b, map: m?.name ?? null, mode: m?.mode ?? b.mode }));
+                    if (m && byHand.current) setActive(d.nextSlot());
+                    byHand.current = false;
                   }}
                 >
                   <option value="">{t('맵 선택', 'Choose a map')}</option>
@@ -248,7 +279,7 @@ export function DraftPage({ visible }: { visible: boolean }) {
           {!prep && loadout}
         </div>
       </div>
-      {!inApp && <CapturePanel visible={visible} onSnapshot={d.onSnapshot} onScreen={d.setScreen} onTeach={(h) => d.place(h.key, h)} />}
+      {!inApp && <CapturePanel visible={visible} onSnapshot={d.onSnapshot} onScreen={d.setScreen} onTeach={(h) => d.place(h.key, h)} onLaunch={setLaunch} />}
 
       {active && (
         <BrawlerPicker

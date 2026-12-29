@@ -14,7 +14,7 @@ import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { Brawler } from '../../../shared/types.ts';
 import { api } from './api.ts';
-import type { Turn } from './dapty.ts';
+import type { Turn } from '../../../shared/dapty/chats.ts';
 import { native } from './native.ts';
 
 export const KEY_PAGE = 'https://console.groq.com/keys';

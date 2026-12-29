@@ -19,6 +19,17 @@ const GEAR_KO: Record<string, string> = {
   SHIELD: '보호막', DAMAGE: '피해', VISION: '시야', SPEED: '속도', HEALTH: '회복', 'SUPER CHARGE': '특수 공격 충전', 'RELOAD SPEED': '재장전',
   'GADGET COOLDOWN': '가젯 쿨다운', 'GADGET CHARGE': '가젯 충전', 'PET POWER': '소환물 강화',
 };
+/** What a gear does, for the ones chosen without a reason of their own. */
+const GEAR_DOES: Record<string, () => string> = {
+  SHIELD: () => t('체력이 가득 차면 보호막이 생겨요', 'Gives a shield at full health'),
+  DAMAGE: () => t('체력이 적을 때 더 세게 때려요', 'Hits harder at low health'),
+  VISION: () => t('부시에 숨은 상대를 맞히면 보여요', 'Shows enemies you hit in bushes'),
+  SPEED: () => t('부시 안에서 빨라져요', 'Faster inside bushes'),
+  HEALTH: () => t('쉴 때 체력이 빨리 차요', 'Heals faster at rest'),
+  'SUPER CHARGE': () => t('특수 공격이 빨리 차요', 'Charges the Super faster'),
+  'RELOAD SPEED': () => t('재장전이 빨라져요', 'Reloads faster'),
+  'GADGET COOLDOWN': () => t('가젯을 더 자주 써요', 'Gadget ready sooner'),
+};
 /** A gear's name in the chosen language. */
 export const gearName = (g: string) => t(GEAR_KO[g] ?? gameName(g), gameName(g));
 export const SHARE = { someone: 0.5, site: 0.3, rule: 0.2 } as const;
@@ -98,11 +109,13 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
         const why: string[] = [];
         let s: number | null = base ? base[i] : null;
         if (s !== null && sit) s = sit.pick === n ? 0.9 : 0.1;
-        if (sit?.pick === n) why.push(t(sit.why, sit.en));
-        else if (base && base[i] >= 0.7) why.push(t('자주 쓰는 선택', 'The usual choice'));
-        else if (base && base[i] === 0.5) why.push(t('둘 다 써요', 'Both are used'));
+        if (sit) {
+          if (sit.pick === n) why.push(t(sit.why, sit.en));
+        } else if (base && base[i] >= 0.7) why.push(t('자주 쓰는 선택', 'The usual choice'));
+        // Only one of the two can be worn, so "both are used" would read as advice to wear both.
+        else if (base && base[i] === 0.5) why.push(t(`${3 - n}번도 똑같이 좋아요`, `Number ${3 - n} is just as good`));
         const st = rec ? (squash(rec) === squash(name) ? 1 : 0) : null;
-        if (st === 1) why.push(t('brawl-up 추천', 'brawl-up pick'));
+        if (st === 1) why.push(t('많이 추천되는 선택', 'Often recommended'));
         return { name, label: kind === 'sp' ? t(`${n}스타파워`, `Star power ${n}`) : t(`${n}가젯`, `Gadget ${n}`), some: s, site: st, rule: null, why };
       }),
     );
@@ -110,15 +123,17 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
   const sp = two('sp');
   const gadget = two('gadget');
   const idx = (o: LoadoutOption | undefined, kind: 'sp' | 'gadget') => (o ? ab[kind].indexOf(o.name) + 1 : 0);
-  const swapGadget = (why: string) => {
-    if (gadget.length < 2) return;
-    gadget.reverse();
-    gadget[0].why.push(why);
+  /** The gadgets for the star power that is worn: some pairs belong together, others should not be combined. */
+  const gadgetsFor = (star: LoadoutOption | undefined): LoadoutOption[] => {
+    const n = idx(star, 'sp');
+    const first = idx(gadget[0], 'gadget');
+    const pair = SOMEONE_PAIRS.find((p) => p.brawler === key && p.sp === n);
+    const avoid = SOMEONE_AVOID.some((a) => a.brawler === key && a.sp === n && a.gadget === first);
+    const top = pair ? pair.gadget : avoid ? 3 - first : first;
+    if (gadget.length < 2 || (!pair && !avoid)) return gadget;
+    const fits = t(`${star!.label}와 잘 맞는 가젯`, `Goes well with ${star!.label}`);
+    return [...gadget].sort((a, b) => Number(idx(b, 'gadget') === top) - Number(idx(a, 'gadget') === top)).map((g, i) => (i === 0 ? { ...g, why: [fits] } : { ...g, why: [] }));
   };
-  // Pairs the channel says belong together, or should not be combined.
-  if (SOMEONE_AVOID.some((a) => a.brawler === key && a.sp === idx(sp[0], 'sp') && a.gadget === idx(gadget[0], 'gadget'))) swapGadget(t('이 스타파워와는 다른 가젯을 써요', 'Not this gadget with this star power'));
-  const pair = SOMEONE_PAIRS.find((p) => p.brawler === key && p.sp === idx(sp[0], 'sp'));
-  if (pair && idx(gadget[0], 'gadget') !== pair.gadget) swapGadget(t('이 스타파워와 함께 쓰는 가젯', 'The gadget for this star power'));
 
   // ---------- gears ----------
   const few = some ? [...some.few].map((c) => GEAR_CODE[c]) : [];
@@ -134,28 +149,28 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
       const inFew = few.some((x) => real(x) === g);
       const inMany = many.some((x) => real(x) === g);
       const s = some ? (1 - bush) * Number(inFew) + bush * Number(inMany) : null;
-      if (inFew && inMany) why.push(t('항상', 'Always'));
-      else if (inMany && bush >= 0.5) why.push(t('부시 많은 맵', 'Maps with many bushes'));
-      else if (inFew && bush < 0.5) why.push(t('부시 적은 맵', 'Maps with few bushes'));
+      if (inFew && inMany) why.push(t('어느 맵에서나 좋아요', 'Good on every map'));
+      // The measured figure instead of "many" or "few": without a map there is nothing to say about its bushes.
+      else if (f && ((inMany && bush >= 0.5) || (inFew && bush < 0.5))) why.push(t(`부시 ${f.bush}%인 이 맵에 맞아요`, `Suits this map with ${f.bush}% bushes`));
+      else if (!f && inMany) why.push(t('부시 많은 맵에서 좋아요', 'Good on bushy maps'));
+      else if (!f && inFew) why.push(t('부시 적은 맵에서 좋아요', 'Good on open maps'));
       const st = site ? Number(recGears.includes(squash(g))) : null;
-      if (st === 1) why.push(t('brawl-up 추천', 'brawl-up pick'));
+      if (st === 1) why.push(t('많이 추천되는 선택', 'Often recommended'));
       let rule = 0.35;
-      if (g === 'VISION') {
-        rule = f ? 0.15 + 0.8 * bush : 0.4;
-        if (f && bush >= 0.6) why.push(t(`이 맵 부시 ${f.bush}%`, `Bushes on this map ${f.bush}%`));
-      } else if (g === 'SPEED') rule = f ? 0.1 + 0.6 * bush : 0.3;
+      if (g === 'VISION') rule = f ? 0.15 + 0.8 * bush : 0.4;
+      else if (g === 'SPEED') rule = f ? 0.1 + 0.6 * bush : 0.3;
       else if (g === 'SHIELD') {
         rule = 0.5 + 0.15 * burst;
-        if (burst >= 2) why.push(t(`상대 순간 화력 ${burst}명`, `${burst} enemies with burst damage`));
+        if (burst >= 2) why.unshift(t(`한 번에 크게 때리는 상대 ${burst}명`, `${burst} enemies with burst damage`));
       } else if (g === 'DAMAGE') rule = 0.5 + (['assassin', 'damage', 'tank'].includes(myRole) ? 0.2 : 0) + (count('tank') ? 0.1 : 0);
       else if (g === 'HEALTH') rule = 0.3 + (myRole === 'tank' ? 0.15 : 0) + (burst === 0 && enemy.length >= 2 ? 0.15 : 0);
+      if (!why.length && GEAR_DOES[g]) why.push(GEAR_DOES[g]());
       return { name: g, label: gearName(g), some: s, site: st, rule: clamp(rule), why };
     }),
   );
 
   // The player's own brawler: what is owned comes first, and the advice says when the first choice is missing.
   const own = inv?.brawlers[key];
-  const ready = inv && own ? readiness(inv, key, { sp: sp[0]?.name, gadget: gadget[0]?.name, gears: gears.slice(0, 2).map((g) => g.name) }) : undefined;
   const lack: string[] = [];
   const mine = (list: LoadoutOption[], have: string[], kind: 'sp' | 'gadget' | 'gear', need: number) => {
     if (!own || !list.length) return list;
@@ -164,21 +179,24 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
     const gone = marked.slice(0, need).filter((o) => !o.owned);
     const title = (o: LoadoutOption) => (kind === 'gear' ? o.label : gameName(o.name));
     const word = { sp: t('스타파워가', 'star power'), gadget: t('가젯이', 'gadget'), gear: t('기어가', 'gear') }[kind];
-    const plain = { sp: t('스타파워', 'star power'), gadget: t('가젯', 'gadget'), gear: t('기어', 'gear') }[kind];
     const first = marked.slice(0, need).map(title).join(', ');
     const missing = gone.map(title).join(', ');
     if (!got.length) lack.push(t(`${word} 없어요. 얻는다면 ${first}부터예요.`, `No ${word} yet. If you get one, start with ${first}.`));
-    else if (gone.length) lack.push(t(`추천 ${plain} 중 ${missing} 미보유. 가진 것 중에 골랐어요.`, `You do not have the recommended ${plain} ${missing}, so this is chosen from what you own.`));
+    else if (gone.length) lack.push(t(`${missing} ${word} 없어서 가진 것 중에 골랐어요.`, `You do not have the ${word} ${missing}, so this is chosen from what you own.`));
     return [...got, ...marked.filter((o) => !o.owned)];
   };
   const spMine = mine(sp, own?.sp ?? [], 'sp', 1);
-  const gadgetMine = mine(gadget, own?.gadget ?? [], 'gadget', 1);
+  // The gadget has to fit the star power that is really worn, not one the player does not have.
+  const gadgetMine = mine(gadgetsFor(spMine[0]?.owned === false ? sp[0] : spMine[0]), own?.gadget ?? [], 'gadget', 1);
   const gearsMine = mine(gears, own?.gear ?? [], 'gear', 2);
+  // What the notes above already say about the parts is not said again.
+  const full = inv && own ? readiness(inv, key) : undefined;
+  const said = [t('스타파워 없음', 'No star power'), t('가젯 없음', 'No gadget'), t('기어 없음', 'No gears')];
+  const ready = full && { ...full, missing: full.missing.filter((x) => !said.includes(x)) };
 
   const video = SOMEONE_VIDEOS.find((v) => v.id === (LOADOUT_SOURCE[key] ?? 'd-_7M5n1iD8'))!;
   const notes: string[] = [...lack];
   if (!some) notes.push(t('세팅 자료가 적은 브롤러예요. 맵과 상대 조합으로 골랐어요.', 'Little loadout data for this brawler yet: chosen from the map and the enemy picks.'));
-  if (!site) notes.push(t('brawl-up 추천 세팅을 아직 받지 못했어요.', 'The brawl-up build has not been fetched yet.'));
   if (map && !f) notes.push(t('이 맵의 부시 자료가 없어 부시를 보통으로 보고 골랐어요.', 'No bush data for this map, so an average amount was assumed.'));
   if (!ab.sp.length) notes.push(t('스타파워·가젯 목록이 아직 없어요 (공식 API 동기화 필요).', 'No list of star powers and gadgets yet (the official API has to be synced).'));
   return {

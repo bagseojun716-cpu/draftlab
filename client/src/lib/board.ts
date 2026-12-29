@@ -108,6 +108,92 @@ export function applySnapshot(b: Board, s: Snapshot, maps: MapInfo[]): Board {
   return JSON.stringify(n) === JSON.stringify(b) ? b : n;
 }
 
+// ---------- one match after another ----------
+/** Gone for less than this, the draft screen was only covered (a popup, an emote). */
+const AWAY_MS = 3000;
+/** Gone for this long, whatever is on the board is an old match, also what was put in by hand. */
+const LONG_MS = 45_000;
+/** How long the screen must keep saying "another match" before the board is given up. */
+const HOLD_MS = 1500;
+/** The same when the map title cannot be read, or right after the last pick, when the preparation screen comes. */
+const HOLD_LONG_MS = 3500;
+const PREP_MS = 25_000;
+
+/** Which match the screen shows. The board of the last one never stays because a new one is hard to read. */
+export interface Track {
+  board: Board;
+  /** The board being read anew while it is open whether this is still the same match. */
+  draft: Board;
+  /** back: the draft screen was away and has come back. clash: it says something else than the board. */
+  doubt: 'back' | 'clash' | null;
+  since: number;
+  /** When the draft screen went away; null while it shows, 0 = never seen since the start. */
+  goneAt: number | null;
+  /** When the sixth pick came in, for the preparation screen after it. */
+  fullAt: number;
+  /** The window over the game: nothing on its board is older than the screen, so what was put in by hand goes too. */
+  overGame: boolean;
+}
+export const startTrack = (board: Board, overGame = false): Track => ({ board, draft: EMPTY, doubt: null, since: 0, goneAt: 0, fullAt: 0, overGame });
+
+/** The draft screen is not showing. */
+export const screenGone = (t: Track, now: number): Track => (t.goneAt === null ? { ...t, goneAt: now } : t);
+
+/** One frame of the draft screen. `old` is the board that was given up for a new match. */
+export function follow(track: Track, s: Snapshot, maps: MapInfo[], now: number): { track: Track; old: Board | null } {
+  const t = { ...track };
+  const b = t.board;
+  const full = pickCount(b) === 6;
+  if (!full) t.fullAt = 0;
+  // A board that was already full when the reading began, or came back full, is not a preparation screen.
+  else if (!t.fullAt && !t.doubt && t.goneAt === null) t.fullAt = now;
+  const keep = () => ({ track: { ...t, board: applySnapshot(b, s, maps), draft: EMPTY, doubt: null }, old: null });
+  if (s.still) {
+    t.goneAt = null;
+    return looksNew(b, s) ? { track: { ...t, board: applySnapshot(EMPTY, s, maps), draft: EMPTY, doubt: null, fullAt: 0 }, old: b } : keep();
+  }
+
+  const picks = readPicks(b);
+  const said = picks + readBans(b) + Number(!!b.read.map);
+  const byHand = !!b.map || pickCount(b) > 0 || compact(b.bans).length > 0;
+  const prep = t.fullAt > 0 && now - t.fullAt < PREP_MS;
+  if (t.goneAt !== null) {
+    const away = now - t.goneAt;
+    if (away >= AWAY_MS && (said > 0 || (byHand && (t.overGame || (t.goneAt > 0 && away >= LONG_MS))))) {
+      t.doubt = 'back';
+      t.since = now;
+      t.draft = EMPTY;
+    }
+    t.goneAt = null;
+  }
+  if (!t.doubt) {
+    const other = !!s.map && !!b.read.map && s.map !== b.read.map;
+    if (!(prep ? other : looksNew(b, s) || (picks > 0 && s.lockedPicks === 0))) return keep();
+    t.doubt = 'clash';
+    t.since = now;
+    t.draft = EMPTY;
+  }
+
+  t.draft = applySnapshot(t.draft, s, maps);
+  const held = now - t.since;
+  const d = t.draft;
+  const other = !!d.read.map && !!b.read.map && d.read.map !== b.read.map;
+  const both = Object.keys(d.read).filter((k) => /^(ally|enemy|bans)-/.test(k) && b.read[k]);
+  const agree = both.filter((k) => d.read[k] === b.read[k]).length;
+  const wrong = both.length - agree;
+  const slots = picks + readBans(b);
+  // A covered ✓ may hide one pick, but not all of them.
+  const allThere = s.lockedPicks >= picks - 1 && (picks === 0 || s.lockedPicks > 0) && s.lockedBans >= readBans(b) - 1;
+  // Only the map to go by: brawlers put in by hand may be from the match before.
+  const onlyMap = d.read.map === b.read.map && !(t.doubt === 'back' && t.overGame && pickCount(b) + compact(b.bans).length > 0);
+  const same = !other && wrong === 0 && said > 0 && allThere && agree >= Math.min(2, slots) && (slots > 0 || onlyMap);
+  if (same) return keep();
+  if (t.doubt === 'clash' && !other && !looksNew(b, s) && (picks === 0 || s.lockedPicks > 0)) return keep();
+  const need = other ? (t.doubt === 'back' ? 0 : HOLD_MS / 2) : prep || !d.read.map ? HOLD_LONG_MS : HOLD_MS;
+  if (held < need) return { track: t, old: null };
+  return { track: { ...t, board: d, draft: EMPTY, doubt: null, fullAt: 0 }, old: b };
+}
+
 /** A change made by hand: remember which screen readings it overrules. */
 export function byHand(b: Board, change: (b: Board) => Board): Board {
   const n = { ...change(b) };

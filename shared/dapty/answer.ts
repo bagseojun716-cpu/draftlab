@@ -515,16 +515,15 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
     const here = u.map ? gameName(u.map) : u.mode ? modeOf(u.mode) : t('지금 경쟁전', 'ranked now');
     const role = u.role ? ROLE_NAME[u.role]() : '';
     const wide = !u.map && !u.mode;
-    let rows = tierList(model, roster, ctx).filter((r) => r.sample >= ENOUGH && (!u.role || byKey.get(r.brawler)?.role === u.role));
-    // Everywhere at once, the overall rating says more than the bare win rate.
-    if (wide) rows = [...rows].sort((a, b) => rank(b.brawler) - rank(a.brawler));
+    // The order of the meta tab and the first screen: whoever is first there is first here.
+    const rows = tierList(model, roster, ctx).filter((r) => r.sample >= ENOUGH && (!u.role || byKey.get(r.brawler)?.role === u.role));
     if (!rows.length) return reply([lead(t('거기에 맞는 기록이 아직 부족해요.', 'There are not enough games for that yet.'))], [Q.meta, Q.next]);
     const line = (r: (typeof rows)[number], title: string): BrawlerRow =>
       wide
-        ? { brawler: r.brawler, title, lines: lines(figures(r.brawler), mapsLine(r.brawler)), value: topShare(r.brawler) }
+        ? { brawler: r.brawler, title, lines: lines(figures(r.brawler), mapsLine(r.brawler)), value: t(`${r.tier}티어`, `Tier ${r.tier}`) }
         : { brawler: r.brawler, title, lines: [t(`${num(r.sample)}판 · 픽률 ${pct(r.pickRate)}`, `${num(r.sample)} games · picked ${pct(r.pickRate)}`)], value: pct(r.winRate) };
     // The player's best four, without the ones that do badly here.
-    const ready = inv ? rows.filter((r) => (inv.brawlers[r.brawler]?.power ?? 0) >= MAX_POWER).filter((r, i) => i === 0 || (wide ? rank(r.brawler) >= 0.5 : r.winRate >= 0.48)) : [];
+    const ready = inv ? rows.filter((r) => (inv.brawlers[r.brawler]?.power ?? 0) >= MAX_POWER).filter((r, i) => i === 0 || (wide ? r.tier < 'C' || r.tier === 'S' : r.winRate >= 0.48)) : [];
     const others = inv ? rows.slice(0, 12).filter((r) => (inv.brawlers[r.brawler]?.power ?? 0) < MAX_POWER).slice(0, 3) : [];
     const first = ready[0] ?? rows[0];
     const ko = `${here}${u.map || u.mode ? '에서는' : '에서'}`;
@@ -543,7 +542,7 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
         ready.length > 0 && others.length > 0 && { kind: 'brawlers', head: t('키워 두면 좋은 브롤러', 'Worth raising for this'), rows: others.map((r) => line(r, state(r.brawler))) },
         text(
           wide
-            ? t(`최근 ${world.windowDays}일 경쟁전 ${num(model.stats.matches)}판에서 메타, 맵, 승률을 합친 순서예요.`, `Ordered by meta, maps and win rate over ${num(model.stats.matches)} ranked matches of the last ${world.windowDays} days.`)
+            ? t(`최근 ${world.windowDays}일 경쟁전 ${num(model.stats.matches)}판의 승률 순이에요. 많이 뽑힐수록 조금 앞서요.`, `By win rate over ${num(model.stats.matches)} ranked matches of the last ${world.windowDays} days, with a small bonus for often being picked.`)
             : t(`최근 ${world.windowDays}일 이곳의 경쟁전 ${num((u.map ? model.stats.mapMatches.get(u.map) : model.stats.modeMatches.get(u.mode!)) ?? 0)}판의 승률 순이에요.`, `By win rate over ${num((u.map ? model.stats.mapMatches.get(u.map) : model.stats.modeMatches.get(u.mode!)) ?? 0)} ranked matches here in the last ${world.windowDays} days.`),
         ),
       ],

@@ -91,7 +91,7 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
     }
     for (const v of s.versus) {
       if (Math.abs(v.value) < 0.06) continue;
-      const how = v.games >= 20 ? t(` (${v.games}판)`, ` (${v.games} games)`) : t(' (추정)', ' (estimate)');
+      const how = v.games >= 20 ? t(` (${v.games.toLocaleString()}판)`, ` (${v.games.toLocaleString()} games)`) : t(' (추정)', ' (estimate)');
       out.push({ kind: 'counter', text: `vs ${ko(v.key)} ${v.value > 0 ? t('유리', 'favoured') : t('불리', 'unfavoured')} ${pp(v.value)}${how}`, value: v.value });
     }
     const proPick = proOk ? pro!.pick[s.key] : undefined;

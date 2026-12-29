@@ -98,9 +98,6 @@ export function LoadoutPanel({
                 {rest.map((o) => (d.gears.includes(o) ? t(`${o.label} 기어`, `${o.label} gear`) : gameName(o.name)) + (o.owned === false ? t(' (미보유)', ' (not owned)') : '')).join(', ')}
               </p>
             )}
-            <p>
-              {d.bush && t(`부시 ${d.bush.percent}%인 맵. `, `A map with ${d.bush.percent}% bushes. `)}
-            </p>
           </div>
         </>
       )}

@@ -276,9 +276,7 @@ function run(world: DaptyWorld, ask: ToolAsk): ToolReply {
       const where = toMap();
       const m = oneOf('mode', MODE_KEYS) ?? (where ? (model.stats.mapMode.get(where) ?? null) : null);
       const only = oneOf('role', ROLES);
-      const rate = ratings(model, roster, world.maps);
-      let rows = tierList(model, roster, { map: where, mode: m }).filter((r) => r.sample >= 30 && (!only || byKey.get(r.brawler)?.role === only));
-      if (!where && !m) rows = [...rows].sort((a, b) => (rate.get(b.brawler)?.pct ?? 0) - (rate.get(a.brawler)?.pct ?? 0));
+      const rows = tierList(model, roster, { map: where, mode: m }).filter((r) => r.sample >= 30 && (!only || byKey.get(r.brawler)?.role === only));
       if (!rows.length) return say(engine({ intent: 'pick', map: where, mode: m, role: only }));
       const matches = where ? model.stats.mapMatches.get(where) : m ? model.stats.modeMatches.get(m) : model.stats.matches;
       const state = (k: string) => {
@@ -289,7 +287,7 @@ function run(world: DaptyWorld, ask: ToolAsk): ToolReply {
       return list(
         [
           `${where ? `${gameName(where)}${m ? ` (${modeOf(m)})` : ''}` : m ? modeOf(m) : t('경쟁전 전체', 'All ranked maps')}: ${t(`최근 ${world.windowDays}일 경쟁전 ${num(matches ?? 0)}판`, `${num(matches ?? 0)} ranked matches of the last ${world.windowDays} days`)}`,
-          ...shown.map((r, i) => `${i + 1}. ${[name(r.brawler), t(`승률 ${pct(r.winRate)}`, `${pct(r.winRate)} won`), t(`픽률 ${pct(r.pickRate)}`, `picked ${pct(r.pickRate)}`), t(`${num(r.sample)}판`, `${num(r.sample)} games`), !where && !m && place(r.brawler, rate), state(r.brawler)].filter(Boolean).join(' | ')}`),
+          ...shown.map((r, i) => `${i + 1}. ${[name(r.brawler), t(`승률 ${pct(r.winRate)}`, `${pct(r.winRate)} won`), t(`픽률 ${pct(r.pickRate)}`, `picked ${pct(r.pickRate)}`), t(`${num(r.sample)}판`, `${num(r.sample)} games`), t(`${r.tier}티어`, `Tier ${r.tier}`), state(r.brawler)].filter(Boolean).join(' | ')}`),
         ].join('\n'),
         shown.map((r) => r.brawler),
         where || m ? { map: where ?? undefined, mode: m ?? undefined } : null,

@@ -41,11 +41,20 @@ function snapshot(src: FrameSource): HTMLCanvasElement {
 
 type Shown = SlotResult & { thumb: string };
 
+/** What the round start button of the page needs to know and to do. */
+export interface Launch {
+  /** Starts reading the shared screen or the phone; null where this browser can do neither. */
+  start: (() => void) | null;
+  live: boolean;
+  status: string;
+}
+
 export function CapturePanel({
   visible,
   onSnapshot,
   onScreen,
   onTeach,
+  onLaunch,
 }: {
   /** false while another tab of the app is open. */
   visible: boolean;
@@ -53,6 +62,7 @@ export function CapturePanel({
   /** Whether a live source shows the draft screen; null when nothing is being watched. */
   onScreen: (draft: boolean | null) => void;
   onTeach: (hit: LocalHit) => void;
+  onLaunch: (l: Launch) => void;
 }) {
   const { roster, maps, name, mapName } = useApp();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -431,6 +441,11 @@ export function CapturePanel({
           : still
             ? t('스크린샷 인식됨', 'Screenshot read')
             : t('대기', 'Idle'));
+
+  const begin = useRef<() => void>(() => {});
+  begin.current = () => void (input === 'phone' ? startPhone() : start());
+  const canStart = input === 'phone' || CAN_SHARE;
+  useEffect(() => onLaunch({ start: canStart ? () => begin.current() : null, live, status }), [canStart, live, status, onLaunch]);
 
   const cell = (r: Shown) => {
     const wish = r.key && r.locked === false;
