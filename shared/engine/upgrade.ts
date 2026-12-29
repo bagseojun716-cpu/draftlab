@@ -16,18 +16,23 @@ const FULL = costTo11(1);
 /** A map counts as strong for a brawler when its win rate there is this far above the roster's, in standard deviations. */
 const STRONG = 0.85;
 
+/** For each brawler, the current ranked maps where its win rate stands out (with enough games to say so). */
+export function strongMaps(model: MetaModel, roster: Brawler[], maps: string[]): Map<string, string[]> {
+  const strong = new Map<string, string[]>();
+  for (const map of maps) {
+    const ctx = { map, mode: model.stats.mapMode.get(map) ?? null };
+    const z = zscores(new Map(roster.map((b) => b.key).filter((k) => model.sample(k, ctx) >= 30).map((k) => [k, model.adv(k, ctx)])));
+    for (const [k, v] of z) if (v >= STRONG) strong.set(k, [...(strong.get(k) ?? []), map]);
+  }
+  return strong;
+}
+
 export function upgradeAdvice(model: MetaModel, roster: Brawler[], inv: Inventory, maps: string[], mains: string[], limit = 5): UpgradePick[] {
   const known = new Set(roster.map((b) => b.key));
   const owned = Object.entries(inv.brawlers).filter(([k, b]) => known.has(k) && b.power < 11);
   if (!owned.length) return [];
   const meta = metaParts(model, roster).total;
-  // On each current ranked map, the brawlers whose win rate there stands out (with enough games to say so).
-  const strong = new Map<string, string[]>();
-  for (const map of maps) {
-    const ctx = { map, mode: model.stats.mapMode.get(map) ?? null };
-    const z = zscores(new Map([...known].filter((k) => model.sample(k, ctx) >= 30).map((k) => [k, model.adv(k, ctx)])));
-    for (const [k, v] of z) if (v >= STRONG) strong.set(k, [...(strong.get(k) ?? []), map]);
-  }
+  const strong = strongMaps(model, roster, maps);
   const zMaps = zscores(new Map(owned.map(([k]) => [k, strong.get(k)?.length ?? 0])));
   const zWin = zscores(new Map(owned.map(([k]) => [k, logit(model.wrGlobal(k))])));
   const liked = new Set(mains);

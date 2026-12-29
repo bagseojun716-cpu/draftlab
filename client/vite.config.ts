@@ -19,7 +19,7 @@ const woff2Only: Plugin = {
 const CSP = [
   "default-src 'self'",
   "img-src 'self' blob: data: https://cdn.brawlify.com",
-  "connect-src 'self' https://cdn.brawlify.com https://*.github.io https://api.github.com",
+  "connect-src 'self' https://cdn.brawlify.com https://*.github.io https://api.github.com https://api.groq.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "media-src 'self' blob:",

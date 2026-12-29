@@ -6,12 +6,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Bundle, isBundle, mergeStats, pack, TOP_LEVEL, unpackAbilities, unpackRoster, unpackStats, unpackTop } from '../../shared/engine/bundle.ts';
-import { calibrate } from '../../shared/engine/service.ts';
-import { buildStats } from '../../shared/engine/stats.ts';
+import { type Bundle, isBundle, mergeStats, pack, unpackAbilities, unpackRoster, unpackStats, unpackTop } from '../../shared/engine/bundle.ts';
+import { digest } from '../../shared/engine/service.ts';
 import { isProStats, proStats } from '../../shared/meta/pro.ts';
 import { readPro } from './collector/proStore.ts';
-import { getAbilities, getBuffies, getMaps, getRoster, getSettings, loadMatches } from './db.ts';
+import { countMatches, db, eachMatch, getAbilities, getBuffies, getMaps, getRoster, getSettings } from './db.ts';
+import { dayTotals } from './totals.ts';
 
 const [out, basePath] = process.argv.slice(2);
 if (!out) throw new Error('usage: export <out.json> [base.json]');
@@ -25,12 +25,14 @@ if (basePath && fs.existsSync(basePath)) {
   if (isBundle(x) && (x.newest ?? x.made) > since) base = x;
 }
 
-const all = loadMatches(since, ['ranked'], minLevel);
-const newer = base ? all.filter((m) => m.ts > (base.newest ?? base.made)) : all;
+const count = countMatches(since, ['ranked'], minLevel);
+const old = dayTotals(since);
+const collected = count + old.stats.matches;
+const baseEnd = base ? (base.newest ?? base.made) + 1 : since;
+const newer = base ? countMatches(baseEnd, ['ranked'], minLevel) : count;
 // The two overlap, so they are never simply added up: either the base plus what is newer, or the
 // collected matches alone once they are the larger set.
-const addBase = !!base && base.matches + newer.length > all.length;
-const fresh = addBase ? newer : all;
+const addBase = !!base && base.matches + newer > collected;
 const roster = getRoster();
 const known = new Map((base ? unpackRoster(base) : []).map((b) => [b.key, b]));
 // Korean names and classes are maintained in the base; the API only knows names and ids.
@@ -38,13 +40,15 @@ const merged = roster.map((b) => {
   const k = known.get(b.key);
   return k ? { ...b, ko: k.ko, role: b.role === 'unknown' ? k.role : k.role !== 'unknown' ? k.role : b.role } : b;
 });
-const stats = buildStats(fresh);
-if (base && addBase) mergeStats(stats, unpackStats(base));
-// Masters and up: the base's own counts plus what is newer, or every collected one when the base has none yet.
-const isTop = (m: { avgLevel: number | null }) => (m.avgLevel ?? 0) >= TOP_LEVEL;
-const baseTop = base && addBase ? unpackTop(base) : null;
-const top = baseTop ? mergeStats(buildStats(newer.filter(isTop)), baseTop) : buildStats(all.filter(isTop));
-const calibration = calibrate(all, merged);
+// The matches are read one at a time: a few million of them once filled the memory and stopped the updates for four days.
+let { stats, top, calibration } = digest(eachMatch(since, ['ranked'], minLevel), count, merged, old);
+if (base && addBase) {
+  const added = digest(eachMatch(baseEnd, ['ranked'], minLevel), 0, merged);
+  stats = mergeStats(added.stats, unpackStats(base));
+  // Masters and up: the base's own counts plus what is newer, or every collected one when the base has none yet.
+  const baseTop = unpackTop(base);
+  if (baseTop) top = mergeStats(added.top, baseTop);
+}
 const maps = new Map([...(base?.maps ?? []), ...getMaps().map((m) => [m.name, m.mode] as [string, string])].filter(([name]) => stats.mapMatches.has(name)));
 const bundle = pack({
   stats,
@@ -58,7 +62,7 @@ const bundle = pack({
   calibration: calibration.calibrated || !base ? calibration : base.calibration,
   windowDays,
   top,
-  newest: all.length ? all[all.length - 1].ts : (base?.newest ?? null),
+  newest: (db.prepare("SELECT MAX(ts) AS t FROM matches WHERE source = 'ranked'").get() as { t: number | null }).t ?? base?.newest ?? null,
   // Tournaments: the last six months of what has been collected, else what was published before.
   pro: (() => {
     const kept = readPro().games;
@@ -69,4 +73,4 @@ const bundle = pack({
 if (!isBundle(bundle)) throw new Error('자료가 모자라 내보내지 않았습니다.');
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(bundle));
-console.log(`[export] 경기 ${bundle.matches.toLocaleString()}판 (새 경기 ${fresh.length.toLocaleString()}, 마스터 이상 ${top.matches.toLocaleString()}) · 브롤러 ${bundle.roster.length} · 맵 ${bundle.maps.length} · ${(fs.statSync(out).size / 1024).toFixed(0)}KB`);
+console.log(`[export] 경기 ${bundle.matches.toLocaleString()}판 (새 경기 ${(addBase ? newer : collected).toLocaleString()}, 마스터 이상 ${top.matches.toLocaleString()}) · 브롤러 ${bundle.roster.length} · 맵 ${bundle.maps.length} · ${(fs.statSync(out).size / 1024).toFixed(0)}KB`);

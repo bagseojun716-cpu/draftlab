@@ -9,7 +9,6 @@ import type {
   Settings,
   Status,
   TierRow,
-  VisionResult,
   LoadoutAdvice,
   MetaSources,
   PhoneStatus,
@@ -19,6 +18,9 @@ import { provideFacts } from '../../../shared/engine/facts.ts';
 import { getLang, t } from '../../../shared/i18n.ts';
 import type { Inventory } from '../../../shared/engine/inventory.ts';
 import type { Mates } from '../../../shared/engine/party.ts';
+import type { DaptyAsk, DaptyReply } from '../../../shared/dapty/types.ts';
+import type { PlayedGame } from '../../../shared/dapty/record.ts';
+import type { BriefAsk, ToolAsk, ToolReply } from '../../../shared/dapty/tools.ts';
 import { localApi } from './local.ts';
 import { STANDALONE } from './mode.ts';
 import type { TaughtImage } from './recognizer.ts';
@@ -74,9 +76,8 @@ const serverApi = {
   parts: () => req<Record<string, { sp: string[]; gadget: string[]; gear: string[]; hyper: string[]; buffies: boolean }>>('/parts'),
   /** A player's collection, straight from the official API. */
   player: (tag: string) => req<Inventory>(`/player/${encodeURIComponent(tag)}`),
-  /** Who was on the player's team in recent games, from the battle log. */
-  mates: (tag: string) => req<Mates>(`/player/${encodeURIComponent(tag)}/mates`),
-  vision: (image: string) => req<VisionResult>('/vision/analyze', { method: 'POST', json: { image } }),
+  /** Who was on the player's team in recent games, and those games themselves, from the battle log. */
+  mates: (tag: string) => req<Mates & { games?: PlayedGame[] }>(`/player/${encodeURIComponent(tag)}/mates`),
   status: () => req<Status>('/status'),
   runCollector: () => req<{ message: string }>('/collector/run', { method: 'POST' }),
   settings: () => req<Settings>('/settings'),
@@ -89,6 +90,11 @@ const serverApi = {
     req<LoadoutAdvice[]>('/loadout', { method: 'POST', json: b }),
   /** Which of the player's brawlers to raise to power 11 next. */
   upgrades: (inventory: Inventory, mains: string[]) => req<UpgradePick[]>('/upgrades', { method: 'POST', json: { inventory, mains } }),
+  /** A question for Dapty about growing the account. */
+  dapty: (ask: DaptyAsk) => req<DaptyReply>('/dapty', { method: 'POST', json: ask }),
+  /** What the AI is told before it talks as Dapty, and what it looks up on the way. */
+  daptyBrief: (ask: BriefAsk) => req<{ text: string }>('/dapty/brief', { method: 'POST', json: ask }),
+  daptyTool: (ask: ToolAsk) => req<ToolReply>('/dapty/tool', { method: 'POST', json: ask }),
   metaSources: () => req<MetaSources>('/meta/sources'),
   refreshMeta: () => req<{ message: string }>('/meta/refresh', { method: 'POST' }),
   phoneStatus: () => req<PhoneStatus>('/phone/status?watching=1'),

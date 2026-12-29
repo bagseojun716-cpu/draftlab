@@ -78,7 +78,7 @@ export function StartCard({ hasCollection }: { hasCollection: boolean }) {
           </ol>
           {st.overlayAllowed ? (
             <>
-              <button className="btn hot" onClick={() => n.start()}>
+              <button className="btn hot holo" onClick={() => n.start()}>
                 {t('게임 위에서 시작', 'Start over the game')}
               </button>
               <p className="small muted">
@@ -111,7 +111,7 @@ export function StartCard({ hasCollection }: { hasCollection: boolean }) {
 }
 
 /** On an Android phone's browser: where to get the app that reads the screen by itself. */
-function AppLink() {
+export function AppLink() {
   if (!REPO || !/Android/i.test(navigator.userAgent)) return null;
   return (
     <section className="go">

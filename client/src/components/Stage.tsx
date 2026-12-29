@@ -62,7 +62,7 @@ export function Stage({
     const on = active?.kind === side && active.i === i;
     const cls = ['seat', side, now.includes(n) && 'now', mine && 'mine', on && 'active'].filter(Boolean).join(' ');
     return (
-      <button key={i} className={cls} onClick={() => onSlot({ kind: side, i })} aria-label={t(`${n}번째 픽, ${side === 'ally' ? '우리' : '상대'} 팀${k ? `, ${name(k)}` : ''}`, `Pick ${n}, ${side === 'ally' ? 'our' : 'enemy'} team${k ? `, ${name(k)}` : ''}`)}>
+      <button key={i} className={cls} onClick={() => onSlot({ kind: side, i })} aria-label={(side === 'ally' ? t(`${n}번째 픽, 우리 팀`, `Pick ${n}, our team`) : t(`${n}번째 픽, 상대 팀`, `Pick ${n}, enemy team`)) + (k ? `, ${name(k)}` : '')}>
         <span className="seat-no">{n}</span>
         {k ? <Art key={k} k={k} /> : wish ? <Art key={wish} k={wish} className="wish" /> : null}
         {mine ? (
@@ -81,7 +81,7 @@ export function Stage({
   const ban = (i: number) => {
     const k = board.bans[i];
     return (
-      <button key={i} className={`ban${active?.kind === 'bans' && active.i === i ? ' active' : ''}`} onClick={() => onSlot({ kind: 'bans', i })} aria-label={k ? t(`밴 ${name(k)}`, `Ban ${name(k)}`) : t(`${i < 3 ? '우리' : '상대'} 밴 ${(i % 3) + 1}`, `${i < 3 ? 'Our' : 'Enemy'} ban ${(i % 3) + 1}`)}>
+      <button key={i} className={`ban${active?.kind === 'bans' && active.i === i ? ' active' : ''}`} onClick={() => onSlot({ kind: 'bans', i })} aria-label={k ? t(`밴 ${name(k)}`, `Ban ${name(k)}`) : i < 3 ? t(`우리 밴 ${i + 1}`, `Our ban ${i + 1}`) : t(`상대 밴 ${i - 2}`, `Enemy ban ${i - 2}`)}>
         {k ? <Avatar k={k} size={50} struck /> : t('밴', 'Ban')}
       </button>
     );

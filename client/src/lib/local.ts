@@ -20,6 +20,9 @@ import type { Brawler, MetaSources, Role, Settings, Status } from '../../../shar
 import type { Api, UserMatch } from './api.ts';
 import { parsePlayer } from '../../../shared/engine/inventory.ts';
 import { matesFromBattles } from '../../../shared/engine/party.ts';
+import { answer, type DaptyWorld } from '../../../shared/dapty/answer.ts';
+import { brief, runTool } from '../../../shared/dapty/tools.ts';
+import { gamesFromBattles } from '../../../shared/dapty/record.ts';
 import { isProStats } from '../../../shared/meta/pro.ts';
 import { native, playerJson, sitePage } from './native.ts';
 import type { TaughtImage } from './recognizer.ts';
@@ -257,6 +260,9 @@ async function sitePageOf(key: string): Promise<void> {
 }
 
 // ---------- the api ----------
+/** Current ranked maps: the ones with enough recent games. */
+const rankedMaps = (w: World) => [...w.model.stats.mapMatches].filter(([, n]) => n >= 300).map(([m]) => m);
+const daptyWorld = (w: World): DaptyWorld => ({ model: w.model, top: w.top, roster: w.roster, maps: rankedMaps(w), windowDays: w.bundle.windowDays });
 const ctxOf = (w: World, mode: string | null, map: string | null): Ctx => ({
   map: map || null,
   mode: mode ?? w.bundle.maps.find(([n]) => n.toLowerCase() === map?.toLowerCase())?.[1] ?? w.model.stats.mapMode.get(map ?? '') ?? null,
@@ -307,22 +313,30 @@ export const localApi: Api = {
   },
   upgrades: async (inventory, mains) => {
     const w = await open();
-    const maps = [...w.model.stats.mapMatches].filter(([, n]) => n >= 300).map(([m]) => m);
-    return upgradeAdvice(w.model, w.roster, inventory, maps, mains);
+    return upgradeAdvice(w.model, w.roster, inventory, rankedMaps(w), mains);
   },
+  dapty: async (ask) => {
+    const w = await open();
+    void update();
+    return answer(daptyWorld(w), ask);
+  },
+  daptyBrief: async (ask) => ({ text: brief(daptyWorld(await open()), ask) }),
+  daptyTool: async (ask) => runTool(daptyWorld(await open()), ask),
   parts: async () => {
     const w = await open();
     return Object.fromEntries(w.roster.map((b) => [b.key, { ...unpackAbilities(w.bundle, b.key), buffies: hasBuffies(b.key) }]));
   },
   player: async (tag) => parsePlayer(await playerJson(tag)),
-  mates: async (tag) => matesFromBattles(await playerJson(tag, 'battlelog'), tag),
+  mates: async (tag) => {
+    const log = await playerJson(tag, 'battlelog');
+    return { ...matesFromBattles(log, tag), games: gamesFromBattles(log, tag) };
+  },
   status: async () => {
     const w = await open();
     const mine = load<UserMatch[]>('draftlab.matches', []).length;
     const s: Status = {
       version: __APP_VERSION__,
       collector: { enabled: false, running: false, lastRun: null, nextRunAt: null, playersKnown: 0, intervalMin: 0 },
-      vision: { enabled: false, model: '' },
       data: {
         totalMatches: w.bundle.matches + mine,
         windowMatches: w.bundle.matches,
@@ -401,7 +415,6 @@ export const localApi: Api = {
     save('draftlab.templates', load<Taught[]>('draftlab.templates', []).filter((x) => x.id !== id));
     return {};
   },
-  vision: no('Claude 인식', 'Claude reading'),
   runCollector: no('수집기', 'The collector'),
   importData: no('가져오기', 'Import'),
   phoneStatus: no('폰 직접 읽기', 'Reading the phone'),

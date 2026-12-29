@@ -62,7 +62,7 @@ export function Stat({ label, value, note, focus = false }: { label: string; val
   return (
     <div className={`stat${focus ? ' focus' : ''}`}>
       <span className="stat-label">{label}</span>
-      <b className="stat-value">{value}</b>
+      <b className="stat-value" style={{ '--n': value.length } as React.CSSProperties}>{value}</b>
       {note && <span className="stat-note">{note}</span>}
     </div>
   );

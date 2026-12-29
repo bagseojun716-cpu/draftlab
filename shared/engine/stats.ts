@@ -51,31 +51,33 @@ export const emptyStats = (): Stats => ({
   with: new Map(),
 });
 
-export const buildStats = (matches: Played[]): Stats => addMatches(emptyStats(), matches);
+export const buildStats = (matches: Iterable<Played>): Stats => addMatches(emptyStats(), matches);
 
-export function addMatches(s: Stats, matches: Played[]): Stats {
-  for (const m of matches) {
-    s.matches++;
-    s.modeMatches.set(m.mode, (s.modeMatches.get(m.mode) ?? 0) + 1);
-    s.mapMatches.set(m.map, (s.mapMatches.get(m.map) ?? 0) + 1);
-    s.mapMode.set(m.map, m.mode);
-    const modeM = sub(s.byMode, m.mode, () => new Map<string, GW>());
-    const mapM = sub(s.byMap, m.map, () => new Map<string, GW>());
-    const teams = [m.a, m.b];
-    for (let t = 0; t < 2; t++) {
-      const team = teams[t];
-      const other = teams[1 - t];
-      const won = m.winner === t;
-      for (const b of team) {
-        bump(s.global, b, won);
-        bump(modeM, b, won);
-        bump(mapM, b, won);
-        const vsB = sub(s.vs, b, () => new Map<string, GW>());
-        for (const e of other) bump(vsB, e, won);
-        const withB = sub(s.with, b, () => new Map<string, GW>());
-        for (const mate of team) if (mate !== b) bump(withB, mate, won);
-      }
+export function addMatches(s: Stats, matches: Iterable<Played>): Stats {
+  for (const m of matches) addMatch(s, m);
+  return s;
+}
+
+export function addMatch(s: Stats, m: Played): void {
+  s.matches++;
+  s.modeMatches.set(m.mode, (s.modeMatches.get(m.mode) ?? 0) + 1);
+  s.mapMatches.set(m.map, (s.mapMatches.get(m.map) ?? 0) + 1);
+  s.mapMode.set(m.map, m.mode);
+  const modeM = sub(s.byMode, m.mode, () => new Map<string, GW>());
+  const mapM = sub(s.byMap, m.map, () => new Map<string, GW>());
+  const teams = [m.a, m.b];
+  for (let t = 0; t < 2; t++) {
+    const team = teams[t];
+    const other = teams[1 - t];
+    const won = m.winner === t;
+    for (const b of team) {
+      bump(s.global, b, won);
+      bump(modeM, b, won);
+      bump(mapM, b, won);
+      const vsB = sub(s.vs, b, () => new Map<string, GW>());
+      for (const e of other) bump(vsB, e, won);
+      const withB = sub(s.with, b, () => new Map<string, GW>());
+      for (const mate of team) if (mate !== b) bump(withB, mate, won);
     }
   }
-  return s;
 }

@@ -144,7 +144,7 @@ export function Overlay() {
   useEffect(() => {
     const n = native();
     if (!n) return;
-    if (!shown) return n.place('bar', 0, 0, 0, 0);
+    if (!shown) return void n.place('bar', 0, 0, 0, 0);
     const p = open ? panelPlace(screen) : bar;
     n.place(open ? 'panel' : 'bar', p.w, p.h, p.x, p.y);
   }, [shown, open, screen, bar.x, bar.y, bar.w, bar.h]);
@@ -170,7 +170,7 @@ export function Overlay() {
       : myTurn
         ? t('내 차례', 'My turn')
         : list.find((s) => s.n === now[0])?.side === 'ally' && d.turnOwner?.who === 'friend'
-          ? t(`${d.turnOwner.friend.name || '친구'} 차례`, `${d.turnOwner.friend.name || 'Friend'}’s turn`)
+          ? t(`${d.turnOwner.friend.name || '친구'} 차례`, `${d.turnOwner.friend.name || t('친구', 'Friend')}’s turn`)
         : before
           ? t(`${before}픽 뒤 내 차례`, `Me in ${before} picks`)
           : list.find((s) => s.n === now[0])?.side === 'ally'
@@ -391,7 +391,7 @@ function Pick({
 }) {
   const { roster, name } = useApp();
   const [q, setQ] = useState('');
-  const en = getLang() === 'en';
+  const en = getLang() !== 'ko';
   const list = useMemo(
     () => roster.filter((b) => b.key !== EMPTY_KEY && (!q || (en ? b.name.toUpperCase().startsWith(q) : matchesQuery(b, q) && startsWith(b.ko, q)))),
     [roster, q, en],

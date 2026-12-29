@@ -1,7 +1,8 @@
 /** Everything the app asks of the statistics, independent of where they are stored. */
 import type { Brawler, BrawlerDetail, DataSummary, MatchupRow, TierRow } from '../types.ts';
 import { type Ctx, logit, MetaModel, sigmoid } from './model.ts';
-import { buildStats, type Played } from './stats.ts';
+import { mergeStats, TOP_LEVEL } from './bundle.ts';
+import { addMatch, emptyStats, type Played, type Stats } from './stats.ts';
 
 export interface Calibration {
   alpha: number;
@@ -12,17 +13,45 @@ export interface Calibration {
 }
 export const NOT_CALIBRATED: Calibration = { alpha: 1, calibrated: false, holdout: 0, accuracy: null, logLoss: null };
 
+/** Fewer matches than this say nothing about how sure the model may be. */
+const MIN_CALIBRATE = 400;
+
+export interface Digest {
+  stats: Stats;
+  /** Masters and up only. */
+  top: Stats;
+  calibration: Calibration;
+}
+
 /**
- * Fits one scale factor on the newest 20% of matches using stats built from
- * the older 80%, so win probabilities are honest rather than over-confident.
+ * Reads matches one by one, oldest first, and keeps only their totals, so millions of them need no more memory than a few.
+ * `count` is how many will come: the newest 20% are predicted from the older 80%, which fits one scale factor and makes win
+ * probabilities honest rather than over-confident. `before` holds the totals of older matches; it is added to.
  */
-export function calibrate(matches: Played[], roster: Brawler[]): Calibration {
-  if (matches.length < 400) return NOT_CALIBRATED;
-  const cut = Math.floor(matches.length * 0.8);
-  const model = new MetaModel(buildStats(matches.slice(0, cut)), roster, 1);
-  const test = matches.slice(cut);
-  const xs = test.map((m) => model.teamParts([...m.a], [...m.b], { mode: m.mode, map: m.map }).raw);
-  const ys = test.map((m) => (m.winner === 0 ? 1 : 0));
+export function digest(matches: Iterable<Played & { avgLevel?: number | null }>, count: number, roster: Brawler[], before?: { stats: Stats; top: Stats }): Digest {
+  const cut = count < MIN_CALIBRATE ? Infinity : Math.floor(count * 0.8);
+  const stats = before?.stats ?? emptyStats();
+  const late = emptyStats();
+  const top = before?.top ?? emptyStats();
+  const xs: number[] = [];
+  const ys: number[] = [];
+  let model: MetaModel | null = null;
+  let i = 0;
+  for (const m of matches) {
+    if (i++ >= cut) {
+      model ??= new MetaModel(stats, roster, 1);
+      xs.push(model.teamParts([...m.a], [...m.b], { mode: m.mode, map: m.map }).raw);
+      ys.push(m.winner === 0 ? 1 : 0);
+      addMatch(late, m);
+    } else addMatch(stats, m);
+    if ((m.avgLevel ?? 0) >= TOP_LEVEL) addMatch(top, m);
+  }
+  return { stats: mergeStats(stats, late), top, calibration: xs.length ? fitScale(xs, ys) : NOT_CALIBRATED };
+}
+
+export const calibrate = (matches: Played[], roster: Brawler[]): Calibration => digest(matches, matches.length, roster).calibration;
+
+function fitScale(xs: number[], ys: number[]): Calibration {
   let alpha = 1;
   for (let it = 0; it < 30; it++) {
     let g = 0;
@@ -42,7 +71,7 @@ export function calibrate(matches: Played[], roster: Brawler[]): Calibration {
     correct += xs[i] === 0 ? 0.5 : (p > 0.5) === (ys[i] === 1) ? 1 : 0;
     ll -= ys[i] ? Math.log(p) : Math.log(1 - p);
   }
-  return { alpha, calibrated: true, holdout: test.length, accuracy: correct / test.length, logLoss: ll / test.length };
+  return { alpha, calibrated: true, holdout: xs.length, accuracy: correct / xs.length, logLoss: ll / xs.length };
 }
 
 export function summarise(model: MetaModel, ctx: Ctx, windowMatches: number, windowDays: number, calibrated: boolean): DataSummary {

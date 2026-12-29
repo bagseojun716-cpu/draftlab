@@ -75,7 +75,7 @@ body { min-height: 0; }
 }
 .ov button { padding: 0; border: 0; background: none; }
 .ov-head { display: flex; align-items: center; flex: none; height: 42px; padding: 0 4px 0 14px; }
-.ov-title { flex: 1; font: 400 20px/1 var(--display); white-space: nowrap; overflow: hidden; }
+.ov-title { flex: 1; font: 400 20px/1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov.turn .ov-title { color: var(--cta); }
 .ov-hide { padding: 0 8px !important; height: 38px; font-size: 12px; color: var(--fog-2); }
 .ov-x { width: 38px; height: 38px; font-size: 22px; line-height: 1; }

@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS crawl_log (
   // The highest ranked level a queued player was seen at: stronger players are read first.
   const pcols = (db.prepare('PRAGMA table_info(players)').all() as { name: string }[]).map((c) => c.name);
   if (!pcols.includes('level')) db.exec('ALTER TABLE players ADD COLUMN level REAL NOT NULL DEFAULT 0');
+  // Met in a game that no earlier run had read, so this player's other games are most likely new as well.
+  if (!pcols.includes('fresh')) db.exec('ALTER TABLE players ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0');
 }
 
 db.exec(`
@@ -248,15 +250,18 @@ export function insertMatch(m: MatchRow): boolean {
   return r.changes > 0;
 }
 
-export function loadMatches(sinceTs: number, sources: string[], minLevel: number): MatchRow[] {
+const matchFilter = (sources: string[]) => `FROM matches WHERE ts >= ? AND source IN (${sources.map(() => '?').join(',')}) AND (avg_level IS NULL OR avg_level >= ?)`;
+
+export function countMatches(sinceTs: number, sources: string[], minLevel: number): number {
+  return (db.prepare(`SELECT COUNT(*) AS n ${matchFilter(sources)}`).get(sinceTs, ...sources, minLevel) as { n: number }).n;
+}
+
+/** Oldest first, one at a time: millions of them do not fit into memory together. */
+export function* eachMatch(sinceTs: number, sources: string[], minLevel: number, untilTs = Number.MAX_SAFE_INTEGER): Generator<MatchRow> {
   const rows = db
-    .prepare(
-      `SELECT id, ts, source, mode, map, a1, a2, a3, b1, b2, b3, winner, avg_level FROM matches
-       WHERE ts >= ? AND source IN (${sources.map(() => '?').join(',')})
-       AND (avg_level IS NULL OR avg_level >= ?) ORDER BY ts`,
-    )
-    .all(sinceTs, ...sources, minLevel) as any[];
-  return rows.map((r) => ({
+    .prepare(`SELECT id, ts, source, mode, map, a1, a2, a3, b1, b2, b3, winner, avg_level ${matchFilter(sources)} AND ts < ? ORDER BY ts`)
+    .iterate(sinceTs, ...sources, minLevel, untilTs) as Iterable<any>;
+  for (const r of rows) yield {
     id: r.id,
     ts: r.ts,
     source: r.source,
@@ -266,7 +271,7 @@ export function loadMatches(sinceTs: number, sources: string[], minLevel: number
     b: [r.b1, r.b2, r.b3],
     winner: r.winner,
     avgLevel: r.avg_level,
-  }));
+  };
 }
 
 export function matchCounts(): { total: number; bySource: Record<string, number>; newest: number | null } {

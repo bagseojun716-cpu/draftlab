@@ -128,7 +128,7 @@ export function readiness(inv: Inventory, key: string, want?: Wanted): Readiness
     const lost = [!b.gadget && t('가젯', 'gadget'), !b.sp && t('스타파워', 'star power'), !b.hyper && t('하이퍼차지', 'hypercharge')].filter((x): x is string => !!x);
     // A buffie for a hypercharge that is not owned is no further loss.
     const cost = (b.gadget ? 0 : 2) + (b.sp ? 0 : 2) + (b.hyper || !o.hyper ? 0 : 2);
-    if (lost.length) missing.push([cost, lost.length === 3 ? t('버피 없음', 'No buffies') : t(`${lost.join('·')} 버피 없음`, `No ${lost.join(' or ')} buffie`)]);
+    if (lost.length) missing.push([cost, lost.length === 3 ? t('버피 없음', 'No buffies') : t(`${lost.join('·')} 버피 없음`, `No ${lost.join(t('·', ' or '))} buffie`)]);
   }
   const gears = want?.gears ?? [];
   const noGear = gears.filter((g) => !o.gear.includes(g)).length;

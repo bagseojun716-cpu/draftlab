@@ -1,6 +1,8 @@
 /** The player's own collection, kept on this device only. */
 import type { Inventory, OwnedBrawler } from '../../../shared/engine/inventory.ts';
+import { forgetTalk } from './dapty.ts';
 import type { Party } from './party.ts';
+import { mergeGames, type PlayedGame } from '../../../shared/dapty/record.ts';
 
 const KEY = 'draftlab.inventory';
 const TAG_KEY = 'draftlab.tag';
@@ -53,6 +55,28 @@ export function rememberAccount(inv: Inventory, party: Party | null) {
 }
 export function forgetAccount(tag: string) {
   saveAccounts(loadAccounts().filter((a) => a.inv.tag !== tag));
+  localStorage.removeItem(GAMES_KEY + tag);
+  forgetTalk(tag);
+}
+
+/** An account's own recent games, added to each time its battle log is read. Kept on this device only. */
+const GAMES_KEY = 'draftlab.games.';
+export function loadGames(tag: string): PlayedGame[] {
+  if (!tag) return [];
+  try {
+    const x = JSON.parse(localStorage.getItem(GAMES_KEY + tag) ?? '[]') as PlayedGame[];
+    return Array.isArray(x) ? x : [];
+  } catch {
+    return [];
+  }
+}
+export function addGames(tag: string, fresh: PlayedGame[]) {
+  if (!tag || !fresh.length) return;
+  try {
+    localStorage.setItem(GAMES_KEY + tag, JSON.stringify(mergeGames(loadGames(tag), fresh)));
+  } catch {
+    /* storage full: the games already kept stay */
+  }
 }
 
 /** A brawler with everything, for people who mark their collection by hand. */

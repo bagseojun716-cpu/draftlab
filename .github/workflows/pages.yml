@@ -41,7 +41,8 @@ jobs:
         env:
           BRAWLSTARS_API_TOKEN: ${{ secrets.BRAWLSTARS_API_TOKEN }}
           BRAWLSTARS_API_URL: ${{ vars.BRAWLSTARS_API_URL || 'https://bsproxy.royaleapi.dev/v1' }}
-          CRAWL_PLAYERS_PER_RUN: 400
+          # Small batches: after each one the next players are chosen anew, those around unread games first.
+          CRAWL_PLAYERS_PER_RUN: 200
           # Six requests in flight, never more than 12 a second together (16 went through without a refusal when tried
           # straight against the official API); it slows down by itself when told to. Repository variables change both.
           CRAWL_CONCURRENCY: ${{ vars.CRAWL_CONCURRENCY || '6' }}
@@ -68,8 +69,13 @@ jobs:
         run: |
           mkdir -p ci-data
           npm run pro -w server
+      # Whether there is anything to keep. (hashFiles() reads the whole database and gave up on it after two minutes.)
+      - id: have
+        run: |
+          if [ -s ci-data/matches.db ]; then echo "matches=1" >> "$GITHUB_OUTPUT"; fi
+          if [ -s ci-data/matches.db ] || [ -s ci-data/pro.json ]; then echo "any=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/cache/save@v6
-        if: github.event_name != 'push' && (hashFiles('ci-data/matches.db') != '' || hashFiles('ci-data/pro.json') != '')
+        if: github.event_name != 'push' && steps.have.outputs.any == '1'
         with:
           path: ci-data
           key: matches-${{ github.run_id }}
@@ -83,7 +89,7 @@ jobs:
           gh cache list --repo "$GITHUB_REPOSITORY" --key matches- --sort created_at --order desc --limit 100 --json id --jq '.[2:][].id' |
             while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY"; done
       - name: 자료 만들기
-        if: hashFiles('ci-data/matches.db') != ''
+        if: steps.have.outputs.matches == '1'
         env:
           DB_PATH: ${{ github.workspace }}/ci-data/matches.db
         run: |

@@ -1,6 +1,6 @@
 import { t } from '../../../shared/i18n.ts';
 import { useEffect, useState } from 'react';
-import type { Side, VisionResult } from '../../../shared/types.ts';
+import type { Side } from '../../../shared/types.ts';
 import { BrawlerPicker } from '../components/BrawlerPicker.tsx';
 import { CapturePanel } from '../components/CapturePanel.tsx';
 import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
@@ -8,12 +8,10 @@ import { LoadoutPanel } from '../components/LoadoutPanel.tsx';
 import { MapCard } from '../components/MapCard.tsx';
 import { type RecKind, RecList } from '../components/RecList.tsx';
 import { Stage } from '../components/Stage.tsx';
-import { compact } from '../lib/board.ts';
 import { native } from '../lib/native.ts';
 import { useApp } from '../lib/store.tsx';
 import { type Slot, useDraft } from '../lib/useDraft.ts';
 
-const pad = (xs: string[], n: number) => [...xs.slice(0, n), ...Array(Math.max(0, n - xs.length)).fill(null)];
 const TABS: [RecKind, string][] = [
   ['pick', t('픽', 'Pick')],
   ['ban', t('밴', 'Ban')],
@@ -33,7 +31,7 @@ function PartyLine({ d }: { d: ReturnType<typeof useDraft> }) {
           ? t('내 브롤러 기준 추천', 'Advice for my brawlers')
           : o?.who === 'friend'
             ? o.friend.inv
-              ? t(`${label(o.friend)}님의 브롤러 기준 추천${o.guessed ? ' (추측)' : ''}`, `Advice for ${label(o.friend)}’s brawlers${o.guessed ? ' (guessed)' : ''}`)
+              ? t(`${label(o.friend)}님의 브롤러 기준 추천`, `Advice for ${label(o.friend)}’s brawlers`) + (o.guessed ? ` (${t('추측', 'guessed')})` : '')
               : t(`${label(o.friend)}님 차례 · 보유 브롤러를 불러오는 중`, `${label(o.friend)}’s turn · loading their brawlers`)
             : t('다음 픽은 누구인가요?', 'Who picks next?')}
       </span>
@@ -46,7 +44,7 @@ function PartyLine({ d }: { d: ReturnType<typeof useDraft> }) {
   );
 }
 
-export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; visible: boolean }) {
+export function DraftPage({ visible }: { visible: boolean }) {
   const { maps, modes, name, mapName, modeName } = useApp();
   const d = useDraft();
   const { board, analysis, edit, setBoard, banPhase, prep } = d;
@@ -59,27 +57,6 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
   useEffect(() => setTab(null), [autoTab]);
   const curTab = tab ?? autoTab;
   const recs = (curTab === 'pick' ? analysis?.pickRecs : curTab === 'ban' ? analysis?.banRecs : analysis?.enemyThreats) ?? [];
-
-  const applyVision = (r: VisionResult) => {
-    if (r.screen === 'not_draft' || r.screen === 'result') return;
-    setBoard((b) => {
-      const n = { ...b };
-      if (r.map) {
-        const hit = maps.find((m) => m.name.toLowerCase() === r.map!.toLowerCase());
-        n.map = hit?.name ?? r.map;
-        n.mode = hit?.mode ?? r.mode ?? b.mode;
-      } else if (r.mode) n.mode = r.mode;
-      if (r.firstPick) n.firstPick = r.firstPick;
-      if (r.screen === 'ban_phase') n.phase = 'ban';
-      if (r.screen === 'pick_phase') n.phase = 'pick';
-      // Only grow lists: a frame that misses a brawler should not erase it.
-      if (r.bans.length >= compact(b.bans).length) n.bans = pad(r.bans, 6);
-      if (r.ally.length >= compact(b.ally).length) n.ally = pad(r.ally, 3);
-      if (r.enemy.length >= compact(b.enemy).length) n.enemy = pad(r.enemy, 3);
-      if (r.ally.length + r.enemy.length > 0) n.phase = 'pick';
-      return n;
-    });
-  };
 
   const onRec = (key: string) => {
     const mineOpen = curTab === 'pick' && board.mySeat !== null && !board.ally[board.mySeat];
@@ -262,7 +239,7 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
             <p className="small muted">
               {t(
                 `${analysis.unowned.map((u) => `${name(u.brawler)} ${u.score.toFixed(0)}점`).join(', ')}은 미보유라 뺐어요.`,
-                `Left out because you do not own them: ${analysis.unowned.map((u) => `${name(u.brawler)} ${u.score.toFixed(0)} pts`).join(', ')}.`,
+                `Left out because you do not own them: ${analysis.unowned.map((u) => `${name(u.brawler)} ${t(`${u.score.toFixed(0)}점`, `${u.score.toFixed(0)} pts`)}`).join(', ')}.`,
               )}
             </p>
           )}
@@ -271,7 +248,7 @@ export function DraftPage({ visionEnabled, visible }: { visionEnabled: boolean; 
           {!prep && loadout}
         </div>
       </div>
-      {!inApp && <CapturePanel visionEnabled={visionEnabled} visible={visible} onVision={applyVision} onSnapshot={d.onSnapshot} onScreen={d.setScreen} onTeach={(h) => d.place(h.key, h)} />}
+      {!inApp && <CapturePanel visible={visible} onSnapshot={d.onSnapshot} onScreen={d.setScreen} onTeach={(h) => d.place(h.key, h)} />}
 
       {active && (
         <BrawlerPicker

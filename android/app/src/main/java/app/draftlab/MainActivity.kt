@@ -2,6 +2,7 @@ package app.draftlab
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionConfig
@@ -162,6 +163,13 @@ class MainActivity : Activity() {
         fun setApiKey(key: String) {
             val k = key.trim()
             account.edit().apply { if (k.isEmpty()) remove("key") else putString("key", k) }.apply()
+        }
+
+        /** The text last copied. The page asks for it only when the player presses its paste button. */
+        @JavascriptInterface
+        fun clipboard(): String {
+            val clip = getSystemService(ClipboardManager::class.java).primaryClip ?: return ""
+            return if (clip.itemCount > 0) clip.getItemAt(0).text?.toString().orEmpty().take(500) else ""
         }
 
         /** The language picked in the page, for the notification and the messages Android shows. */

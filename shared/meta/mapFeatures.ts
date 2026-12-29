@@ -75,7 +75,7 @@ export function describeMap(f: MapFeature): string[] {
         ? t(`벽이 많아 시야가 짧은 맵 (평균 ${f.sight}칸)`, `Many walls, short sight lines (${f.sight} tiles on average)`)
         : t(`시야 보통 (평균 ${f.sight}칸)`, `Average sight lines (${f.sight} tiles)`),
   );
-  if (f.water >= 2) out.push(t(`물 ${f.water}%${isWatery(f) ? ' — 물을 건너는 브롤러·관통 사격에 유리' : ''}`, `Water ${f.water}%${isWatery(f) ? ': good for brawlers that cross water and shots that pierce' : ''}`));
+  if (f.water >= 2) out.push(isWatery(f) ? t(`물 ${f.water}% — 물을 건너는 브롤러·관통 사격에 유리`, `Water ${f.water}%: good for brawlers that cross water and shots that pierce`) : t(`물 ${f.water}%`, `Water ${f.water}%`));
   const side = (f.bushLanes[0] + f.bushLanes[2]) / 2;
   if (side - f.bushLanes[1] >= 12)
     out.push(t(`양쪽 라인 부시 ${Math.round(side)}%, 중앙은 ${f.bushLanes[1]}%로 트임 — 사이드에서 매복 주의`, `Side lanes ${Math.round(side)}% bushes, the middle only ${f.bushLanes[1]}%: watch for ambushes on the sides`));

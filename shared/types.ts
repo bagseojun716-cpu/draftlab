@@ -210,22 +210,6 @@ export interface BrawlerDetail {
   synergies: MatchupRow[];
 }
 
-export interface VisionResult {
-  screen: 'ban_phase' | 'pick_phase' | 'map_select' | 'result' | 'not_draft';
-  mode: string | null;
-  map: string | null;
-  firstPick: Side | null;
-  turn: Side | null;
-  bans: string[];
-  ally: string[];
-  enemy: string[];
-  /** Names the model read that could not be matched to the roster. */
-  unmatched: string[];
-  notes: string;
-  model: string;
-  ms: number;
-}
-
 export interface Status {
   version: string;
   collector: {
@@ -236,7 +220,6 @@ export interface Status {
     playersKnown: number;
     intervalMin: number;
   };
-  vision: { enabled: boolean; model: string };
   data: {
     totalMatches: number;
     windowMatches: number;

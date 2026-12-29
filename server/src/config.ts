@@ -34,9 +34,4 @@ export const config = {
   crawlCountries: (process.env.CRAWL_COUNTRIES ?? 'global,KR').split(',').map((s) => s.trim()).filter(Boolean),
   /** Battle types counted as ranked draft games. */
   rankedTypes: (process.env.RANKED_TYPES ?? 'soloRanked,teamRanked').split(',').map((s) => s.trim()),
-
-  /** Claude vision for reading the draft screen. Needs ANTHROPIC_API_KEY (or an `ant auth login` profile). */
-  visionEnabled: process.env.VISION_ENABLED !== '0',
-  visionModel: process.env.VISION_MODEL ?? 'claude-opus-5-5',
-  visionEffort: (process.env.VISION_EFFORT ?? 'low') as 'low' | 'medium' | 'high',
 };

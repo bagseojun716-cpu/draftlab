@@ -16,10 +16,13 @@ import {
   tx,
 } from '../db.ts';
 import { refreshModel } from '../engine/service.ts';
+import { foldedUntil } from '../totals.ts';
 import { parsePlayer } from '../../../shared/engine/inventory.ts';
 import { type ApiBattleItem, apiStats, bsApi, BsApiError } from './bsApi.ts';
 
-const MAX_PLAYERS = 30_000;
+const MAX_PLAYERS = 120_000;
+/** This part of every batch goes to the highest ranked players, so Masters and up keep growing as well. */
+const TOP_SHARE = 0.3;
 const ROSTER_SYNC_MS = 12 * 3600_000;
 const LEADERBOARD_SYNC_MS = 6 * 3600_000;
 
@@ -37,6 +40,8 @@ const state = {
   nextRunAt: null as number | null,
   lastRosterSync: 0,
   lastLeaderboardSync: 0,
+  /** When the run before this process stored its last match; read once. */
+  before: null as number | null,
   timer: null as NodeJS.Timeout | null,
 };
 
@@ -133,7 +138,11 @@ async function syncBuffies() {
   }
 }
 
-export async function runCollector(): Promise<RunInfo> {
+/**
+ * Reads one batch of battle logs. `model: false` leaves the statistics alone: over millions of matches they take longer
+ * than the reading itself, so a run of many batches does without them.
+ */
+export async function runCollector({ model = true } = {}): Promise<RunInfo> {
   if (!config.bsToken) throw new Error(t('BRAWLSTARS_API_TOKEN이 설정되지 않았습니다.', 'BRAWLSTARS_API_TOKEN is not set.'));
   if (state.running) throw new Error(t('이미 수집 중입니다.', 'Already collecting.'));
   state.running = true;
@@ -148,14 +157,21 @@ export async function runCollector(): Promise<RunInfo> {
     if (known < 50 || Date.now() - state.lastLeaderboardSync > LEADERBOARD_SYNC_MS) await syncLeaderboards();
 
     const { includeTrophy } = getSettings();
-    // Never-read players first, the ones met in the highest ranked games before the others; ties in random order,
-    // so the leaderboards of different countries mix.
-    const batch = db
-      .prepare('SELECT tag FROM players ORDER BY (last_crawled > 0), level DESC, last_crawled ASC, random() LIMIT ?')
-      .all(config.crawlPlayersPerRun) as { tag: string }[];
-    const addPlayer = db.prepare(
-      'INSERT INTO players (tag, added_at, level) VALUES (?, ?, ?) ON CONFLICT(tag) DO UPDATE SET level = max(level, excluded.level)',
-    );
+    state.before ??= (db.prepare('SELECT MAX(inserted_at) AS t FROM matches').get() as { t: number | null }).t ?? Infinity;
+    const floor = foldedUntil();
+    // Some of the never-read players met in the highest ranked games. They are few and play each other, so reading only
+    // them brings the same games run after run.
+    const strongest = db
+      .prepare('SELECT tag FROM players WHERE last_crawled = 0 ORDER BY level DESC, random() LIMIT ?')
+      .all(Math.round(config.crawlPlayersPerRun * TOP_SHARE)) as { tag: string }[];
+    // For the rest, never-read players met in a game that is older than the last run and was still missing: nobody around
+    // them has been read, so most of their games are new. In random order, or the walk stays inside one circle of friends.
+    const others = db
+      .prepare(`SELECT tag FROM players WHERE tag NOT IN (SELECT value FROM json_each(?)) ORDER BY (last_crawled > 0), fresh DESC, last_crawled, random() LIMIT ?`)
+      .all(JSON.stringify(strongest.map((p) => p.tag)), config.crawlPlayersPerRun - strongest.length) as { tag: string }[];
+    const batch = [...strongest, ...others];
+    const addPlayer = db.prepare('INSERT OR IGNORE INTO players (tag, added_at) VALUES (?, ?)');
+    const meetPlayer = db.prepare('UPDATE players SET level = max(level, ?), fresh = max(fresh, ?) WHERE tag = ?');
     const markDone = db.prepare('UPDATE players SET last_crawled = ?, fails = 0 WHERE tag = ?');
     const markFail = db.prepare('UPDATE players SET last_crawled = ?, fails = fails + 1 WHERE tag = ?');
     const dropDead = db.prepare('DELETE FROM players WHERE fails >= 3');
@@ -174,11 +190,14 @@ export async function runCollector(): Promise<RunInfo> {
             const m = toMatch(item, tag, includeTrophy);
             if (!m) continue;
             touchMap(m.map, m.mode, m.ts);
-            if (insertMatch(m)) run.newMatches++;
+            const isNew = m.ts >= floor && insertMatch(m);
+            if (isNew) run.newMatches++;
+            const fresh = isNew && m.ts < state.before! ? 1 : 0;
             // Snowball: players met in ranked games join the queue (their tag only), stronger games first.
-            if (m.source === 'ranked' && playerCount < MAX_PLAYERS) {
+            if (m.source === 'ranked') {
               for (const p of item.battle.teams!.flat()) {
-                if (addPlayer.run(p.tag, Date.now(), m.avgLevel ?? 0).changes) playerCount++;
+                if (playerCount < MAX_PLAYERS && addPlayer.run(p.tag, Date.now()).changes) playerCount++;
+                meetPlayer.run(m.avgLevel ?? 0, fresh, p.tag);
               }
             }
           }
@@ -219,7 +238,7 @@ export async function runCollector(): Promise<RunInfo> {
       logId,
     );
     state.running = false;
-    if (run.newMatches > 0) refreshModel();
+    if (model && run.newMatches > 0) refreshModel();
   }
   return run;
 }

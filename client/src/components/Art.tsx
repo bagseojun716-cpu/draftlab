@@ -16,5 +16,6 @@ export function Art({ k, className = '', eager = false }: { k: string; className
 export const wordSize = (word: string, width: string, max: string) => {
   // Korean syllables are about as wide as the type is tall, Latin letters about half of that.
   const n = [...word].reduce((s, c) => s + (c === ' ' ? 0.3 : c.charCodeAt(0) > 255 ? 0.94 : 0.62), 0);
-  return { '--word': `min(calc(${width} / ${Math.max(1.6, n).toFixed(2)}), ${max})` } as React.CSSProperties;
+  const letters = Math.max(1.6, n).toFixed(2);
+  return { '--n': letters, '--word': `min(calc(${width} / ${letters}), ${max})` } as React.CSSProperties;
 };

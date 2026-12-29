@@ -23,6 +23,8 @@ interface Bridge {
   openUrl(url: string): void;
   /** The player's own API key, kept by the app outside the page. An empty string forgets it. */
   setApiKey(key: string): void;
+  /** The text last copied, for the paste button; older apps leave it out. */
+  clipboard?(): string;
   /** Overlay page only. Size and place in CSS pixels; a width of 0 hides it without stopping the page. */
   place(kind: 'bar' | 'panel', w: number, h: number, x: number, y: number): void;
   /** Overlay page only: the last frame has been handled, the next one may come. */

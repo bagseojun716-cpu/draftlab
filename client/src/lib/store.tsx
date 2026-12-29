@@ -1,9 +1,9 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { brawlerName, gameName, getLang, t } from '../../../shared/i18n.ts';
+import { brawlerName, gameName, t } from '../../../shared/i18n.ts';
 import type { Brawler, MapInfo, Role } from '../../../shared/types.ts';
 import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { api } from './api.ts';
-import { forgetAccount, loadAccounts, loadInventory, rememberAccount, type SavedAccount, saveInventory, saveTag } from './collection.ts';
+import { addGames, forgetAccount, loadAccounts, loadInventory, rememberAccount, type SavedAccount, saveInventory, saveTag } from './collection.ts';
 import { STANDALONE } from './mode.ts';
 import { native } from './native.ts';
 import { EMPTY_PARTY, friendsOn, loadParty, mergeMates, type Party, saveParty, setFriendInv } from './party.ts';
@@ -109,6 +109,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         if (force || Date.now() - p.t > 5 * 60_000) {
           const mates = await api.mates(myTag);
+          // The same battle log says how the player's own games went.
+          addGames(myTag, mates.games ?? []);
           if (!still()) return '';
           p = mergeMates(loadParty(), mates);
           setParty(p);
@@ -172,7 +174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setInventory,
       reload,
       name: (k) => brawlerName(byKey.get(k), k),
-      modeName: (mode) => (mode ? (modes[mode]?.[getLang()] ?? mode) : t('모드 미지정', 'No mode')),
+      modeName: (mode) => (mode ? (modes[mode] ? t(modes[mode].ko, modes[mode].en) : mode) : t('모드 미지정', 'No mode')),
       mapName: (map) => (map ? gameName(map) : t('맵 미지정', 'No map')),
       party,
       setParty,

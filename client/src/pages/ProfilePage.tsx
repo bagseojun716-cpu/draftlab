@@ -8,6 +8,7 @@ import { ProfileIcon } from '../components/ProfileIcon.tsx';
 import { Collection, Connect } from './MinePage.tsx';
 import { addFriend, type Friend, loadParty, type Party, removeFriend, toggleFriend } from '../lib/party.ts';
 import { api } from '../lib/api.ts';
+import { askHref } from '../lib/dapty.ts';
 import { pct, useApp } from '../lib/store.tsx';
 import type { UpgradePick } from '../../../shared/types.ts';
 
@@ -154,6 +155,9 @@ function UpgradePanel() {
       ) : (
         <p className="muted">{t('가진 브롤러가 모두 파워 11이에요.', 'All your brawlers are at power 11.')}</p>
       )}
+      <a className="btn mt" href={askHref(t('내 계정 분석해줘', 'Review my account'))}>
+        {t('댑티에게 계정 분석받기', 'Have Dapty review my account')}
+      </a>
     </section>
   );
 }

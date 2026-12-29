@@ -1,13 +1,19 @@
-import { setLang, t } from '../../shared/i18n.ts';
+import { addWords, isLang, setLang, t } from '../../shared/i18n.ts';
+import es from '../../shared/lang/es.json' with { type: 'json' };
+import ja from '../../shared/lang/ja.json' with { type: 'json' };
+import pt from '../../shared/lang/pt.json' with { type: 'json' };
+import zh from '../../shared/lang/zh.json' with { type: 'json' };
 import fs from 'node:fs';
 import path from 'node:path';
-import Anthropic from '@anthropic-ai/sdk';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { analyzeDraft } from '../../shared/engine/draft.ts';
 import { provideFacts } from '../../shared/engine/facts.ts';
 import { cleanTag, type Inventory, parsePlayer } from '../../shared/engine/inventory.ts';
 import { matesFromBattles } from '../../shared/engine/party.ts';
+import { answer, type DaptyWorld } from '../../shared/dapty/answer.ts';
+import { brief, runTool } from '../../shared/dapty/tools.ts';
+import { gamesFromBattles, MAX_GAMES } from '../../shared/dapty/record.ts';
 import { loadout } from '../../shared/engine/loadout.ts';
 import { upgradeAdvice } from '../../shared/engine/upgrade.ts';
 import { META_MIX, WEIGHTS } from '../../shared/engine/scoring.ts';
@@ -38,10 +44,10 @@ import {
   updateBrawler,
 } from './db.ts';
 import { brawlerDetail, getModel, mapList, refreshModel, resolveCtx, summary, tierList } from './engine/service.ts';
+import { published, startPublished } from './meta/published.ts';
 import { refreshSites, siteFacts, siteStatus, startSites } from './meta/sites.ts';
 import { phoneFrame, phoneStatus, startPhone, stopPhone } from './phone/phone.ts';
 import { keepVideo, openVideo, Unsupported } from './phone/video.ts';
-import { analyzeScreenshot, visionAvailable } from './vision/analyze.ts';
 
 // Tournament totals are read again at most every ten minutes, so a new collection shows without a restart.
 let proCache: { at: number; v: ProStats | null } = { at: 0, v: null };
@@ -70,8 +76,13 @@ const proSource = (p: ProStats | null) => ({
 
 const app = express();
 // Each answer is written in the language the page asks for.
+addWords('es', es);
+addWords('ja', ja);
+addWords('pt', pt);
+addWords('zh', zh);
 app.use((req, _res, next) => {
-  setLang(req.get('x-lang') === 'en' ? 'en' : 'ko');
+  const l = req.get('x-lang');
+  setLang(isLang(l) ? l : 'ko');
   next();
 });
 app.disable('x-powered-by');
@@ -257,15 +268,54 @@ app.post(
 );
 
 // ---------- which brawler to raise to power 11 next ----------
+/** Current ranked maps: the ones with enough recent games. */
+const rankedMaps = () => [...getModel().model.stats.mapMatches].filter(([, n]) => n >= 300).map(([m]) => m);
 app.post(
   '/api/upgrades',
   wrap((req, res) => {
     const b = z.object({ inventory: z.any(), mains: z.array(z.string().max(40)).max(200).default([]) }).parse(req.body);
     const inv = asInventory(b.inventory);
     const { model } = getModel();
-    // Current ranked maps: the ones with enough recent games.
-    const maps = [...model.stats.mapMatches].filter(([, n]) => n >= 300).map(([m]) => m);
-    res.json(inv ? upgradeAdvice(model, getRoster(), inv, maps, b.mains) : []);
+    res.json(inv ? upgradeAdvice(model, getRoster(), inv, rankedMaps(), b.mains) : []);
+  }),
+);
+
+// ---------- Dapty: questions about growing the account ----------
+const DaptyPlayer = z.object({
+  inventory: z.any(),
+  mains: z.array(z.string().max(40)).max(200).default([]),
+  record: z
+    .array(z.object({ t: z.number(), type: z.string(), mode: z.string(), map: z.string(), brawler: z.string(), win: z.union([z.literal(1), z.literal(0), z.literal(-1)]), change: z.number() }))
+    .max(MAX_GAMES)
+    .default([]),
+});
+const daptyWorld = (): DaptyWorld => {
+  const { model, top, topMatches } = getModel();
+  return { model, top: topMatches ? top : null, roster: getRoster(), maps: rankedMaps(), windowDays: getSettings().windowDays };
+};
+app.post(
+  '/api/dapty',
+  wrap((req, res) => {
+    const b = DaptyPlayer.extend({
+      q: z.string().max(300),
+      topic: z.object({ brawler: z.string().max(40).optional(), map: z.string().max(80).optional(), mode: z.string().max(40).optional() }).nullish(),
+    }).parse(req.body);
+    res.json(answer(daptyWorld(), { ...b, inventory: asInventory(b.inventory) }));
+  }),
+);
+// The page talks to the AI service itself, with the player's own key; here are only the brief and what the tools look up.
+app.post(
+  '/api/dapty/brief',
+  wrap((req, res) => {
+    const b = DaptyPlayer.parse(req.body);
+    res.json({ text: brief(daptyWorld(), { mains: b.mains, inventory: asInventory(b.inventory) }) });
+  }),
+);
+app.post(
+  '/api/dapty/tool',
+  wrap((req, res) => {
+    const b = DaptyPlayer.extend({ tool: z.string().max(40), input: z.any() }).parse(req.body);
+    res.json(runTool(daptyWorld(), { tool: b.tool, input: b.input, mains: b.mains, record: b.record, inventory: asInventory(b.inventory) }));
   }),
 );
 
@@ -286,7 +336,8 @@ app.get(
       return;
     }
     try {
-      res.json(matesFromBattles(await bsApi.battlelog(tag), tag));
+      const log = await bsApi.battlelog(tag);
+      res.json({ ...matesFromBattles(log, tag), games: gamesFromBattles(log, tag) });
     } catch (e) {
       res.status(502).json({ error: (e as Error).message });
     }
@@ -380,19 +431,6 @@ app.get('/api/phone/frame', (req, res) => {
   res.end(f.buf);
 });
 
-// ---------- vision ----------
-app.post(
-  '/api/vision/analyze',
-  wrap(async (req, res) => {
-    if (!visionAvailable()) {
-      res.status(400).json({ error: t('화면 인식이 꺼져 있습니다. .env에 ANTHROPIC_API_KEY를 설정하세요.', 'Screen reading is off. Set ANTHROPIC_API_KEY in .env.') });
-      return;
-    }
-    const { image } = z.object({ image: z.string().max(14_000_000) }).parse(req.body);
-    res.json(await analyzeScreenshot(image));
-  }),
-);
-
 // ---------- personal match log ----------
 app.post(
   '/api/matches/user',
@@ -447,14 +485,13 @@ app.get('/api/status', (_req, res) => {
   const status: Status = {
     version: '0.1.0',
     collector: collectorStatus(),
-    vision: { enabled: visionAvailable(), model: config.visionModel },
     data: {
-      totalMatches: counts.total,
+      totalMatches: Math.max(counts.total, windowMatches),
       windowMatches,
       windowDays: s.windowDays,
       minLevel: s.minLevel,
       bySource: counts.bySource,
-      newestMatch: counts.newest,
+      newestMatch: Math.max(counts.newest ?? 0, published()?.newest ?? 0) || null,
       roster: getRoster().length,
       rosterSynced: rosterSynced(),
     },
@@ -529,18 +566,6 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     res.status(400).json({ error: t('요청 형식 오류', 'The request is malformed'), issues: err.issues });
     return;
   }
-  if (err instanceof Anthropic.AuthenticationError) {
-    res.status(401).json({ error: t('Claude API 키가 올바르지 않습니다.', 'The Claude API key is not valid.') });
-    return;
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    res.status(429).json({ error: t('Claude API 요청 한도 초과 — 잠시 후 다시 시도하세요.', 'Claude API rate limit reached. Try again in a moment.') });
-    return;
-  }
-  if (err instanceof Anthropic.APIError) {
-    res.status(502).json({ error: t(`Claude API 오류 (${err.status}): ${err.message}`, `Claude API error (${err.status}): ${err.message}`) });
-    return;
-  }
   const msg = err instanceof Error ? err.message : String(err);
   console.error(err);
   res.status(500).json({ error: msg });
@@ -557,7 +582,7 @@ refreshModel();
 app.listen(config.port, config.host, () => {
   console.log(`DraftLab server → http://localhost:${config.port}`);
   console.log(`  collector: ${config.bsToken ? `on (every ${config.crawlIntervalMin} min)` : 'off (BRAWLSTARS_API_TOKEN 없음)'}`);
-  console.log(`  vision:    ${visionAvailable() ? `on (${config.visionModel})` : 'off (ANTHROPIC_API_KEY 없음)'}`);
 });
 startScheduler();
 startSites(afterSites);
+startPublished(refreshModel);

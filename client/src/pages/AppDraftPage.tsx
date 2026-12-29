@@ -53,7 +53,7 @@ export function AppDraftPage({ visible }: { visible: boolean }) {
           <h3>{t('내 브롤러', 'My brawlers')}</h3>
           <span className="muted small">
             {inventory
-              ? t(`${inventory.name || '내 계정'} · 브롤러 ${Object.keys(inventory.brawlers).length}명 · ${ago(inventory.t)}에 불러옴`, `${inventory.name || 'My account'} · ${Object.keys(inventory.brawlers).length} brawlers · loaded ${ago(inventory.t)}`)
+              ? t(`${inventory.name || '내 계정'} · 브롤러 ${Object.keys(inventory.brawlers).length}명 · ${ago(inventory.t)}에 불러옴`, `${inventory.name || t('내 계정', 'My account')} · ${Object.keys(inventory.brawlers).length} brawlers · loaded ${ago(inventory.t)}`)
               : t('가진 브롤러와 빠진 스타파워·가젯·기어·하이퍼차지·버피를 추천에 반영해요.', 'Your brawlers and the parts you lack count in the advice.')}
           </span>
         </header>
