@@ -63,6 +63,37 @@ export const pickCount = (b: Board) => compact(b.ally).length + compact(b.enemy)
 const readPicks = (b: Board) => Object.keys(b.read).filter((k) => k.startsWith('ally-') || k.startsWith('enemy-')).length;
 const readBans = (b: Board) => Object.keys(b.read).filter((k) => k.startsWith('bans-')).length;
 
+/** Is this brawler on another card of ours than before? Then two teammates have swapped: it is still the same match. */
+const swapped = (b: Board, h: LocalHit) => h.kind === 'ally' && b.ally.some((_, j) => j !== h.i && b.read[slotId('ally', j)] === h.key);
+
+/** Teammates swapped their brawlers: what was read and corrected goes along with the brawler. */
+function followSwaps(b: Board, hits: LocalHit[]): Board {
+  let n = b;
+  for (const h of hits) {
+    if (h.kind !== 'ally' || n.ally[h.i] === h.key) continue;
+    const here = slotId('ally', h.i);
+    const j = n.ally.findIndex((_, x) => x !== h.i && n.read[slotId('ally', x)] === h.key);
+    // Still read on its old card as well: one of the two is misread.
+    if (j < 0 || !n.read[here] || n.read[here] === h.key || hits.some((x) => x.kind === 'ally' && x.i === j && x.key === h.key)) continue;
+    const there = slotId('ally', j);
+    const turn = (r: Record<string, string>) => {
+      const { [here]: a, [there]: c, ...rest } = r;
+      return { ...rest, ...(c ? { [here]: c } : {}), ...(a ? { [there]: a } : {}) };
+    };
+    n = { ...n, ally: n.ally.map((x, i) => (i === h.i ? n.ally[j] : i === j ? n.ally[h.i] : x)), read: turn(n.read), rejected: turn(n.rejected) };
+  }
+  return n;
+}
+
+/** The player now plays this brawler of ours: a swap with the teammate who had it, or simply the player's seat when that was unknown. */
+export function playAs(b: Board, key: string): Board {
+  const j = b.ally.indexOf(key);
+  const me = b.mySeat;
+  if (j < 0 || j === me) return b;
+  if (me === null) return { ...b, mySeat: j };
+  return { ...b, ally: b.ally.map((x, i) => (i === me ? key : i === j ? b.ally[me] : x)) };
+}
+
 /** The board of the previous match is on screen while a new draft shows: empty slots, another map, other picks. */
 export function looksNew(b: Board, s: Snapshot): boolean {
   const picks = readPicks(b);
@@ -70,11 +101,12 @@ export function looksNew(b: Board, s: Snapshot): boolean {
   if (picks + bans === 0) return false;
   if (s.map && b.read.map && s.map !== b.read.map) return true;
   if (s.map && s.lockedPicks === 0 && (picks > 0 || s.lockedBans < bans)) return true;
-  const clash = s.hits.filter((h) => h.kind !== 'bans' && b.read[slotId(h.kind, h.i)] && b.read[slotId(h.kind, h.i)] !== h.key);
+  const clash = s.hits.filter((h) => h.kind !== 'bans' && b.read[slotId(h.kind, h.i)] && b.read[slotId(h.kind, h.i)] !== h.key && !swapped(b, h));
   return clash.length >= 2;
 }
 
-export function applySnapshot(b: Board, s: Snapshot, maps: MapInfo[]): Board {
+export function applySnapshot(was: Board, s: Snapshot, maps: MapInfo[]): Board {
+  const b = followSwaps(was, s.hits);
   const n: Board = { ...b, bans: [...b.bans], ally: [...b.ally], enemy: [...b.enemy], read: { ...b.read } };
   const put = (id: string, value: string | null, set: (v: string) => void) => {
     if (!value) return;
@@ -105,7 +137,7 @@ export function applySnapshot(b: Board, s: Snapshot, maps: MapInfo[]): Board {
   const e = compact(n.enemy).length;
   if (!n.read.first) n.firstPick = inferFirstPick(a, e) ?? n.firstPick;
   n.phase = a + e > 0 || s.lockedPicks > 0 || s.bansOver ? 'pick' : 'ban';
-  return JSON.stringify(n) === JSON.stringify(b) ? b : n;
+  return JSON.stringify(n) === JSON.stringify(was) ? was : n;
 }
 
 // ---------- one match after another ----------
@@ -179,7 +211,8 @@ export function follow(track: Track, s: Snapshot, maps: MapInfo[], now: number):
   const d = t.draft;
   const other = !!d.read.map && !!b.read.map && d.read.map !== b.read.map;
   const both = Object.keys(d.read).filter((k) => /^(ally|enemy|bans)-/.test(k) && b.read[k]);
-  const agree = both.filter((k) => d.read[k] === b.read[k]).length;
+  const ours = [0, 1, 2].map((i) => b.read[slotId('ally', i)]);
+  const agree = both.filter((k) => d.read[k] === b.read[k] || (k.startsWith('ally-') && ours.includes(d.read[k]))).length;
   const wrong = both.length - agree;
   const slots = picks + readBans(b);
   // A covered ✓ may hide one pick, but not all of them.

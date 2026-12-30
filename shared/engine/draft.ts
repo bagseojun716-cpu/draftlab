@@ -4,7 +4,7 @@ import type { Brawler, DataSummary, DraftAnalysis, DraftState, MapNote, Reason, 
 import { describeMap, mapFeature } from '../meta/mapFeatures.ts';
 import { SOMEONE_NOT_FIRST, WORLD_FINALS } from '../meta/someone.ts';
 import { proFacts, topFacts } from './facts.ts';
-import { type Inventory, readiness } from './inventory.ts';
+import { type Inventory, lend, readiness } from './inventory.ts';
 import { loadout } from './loadout.ts';
 import { type Ctx, type MetaModel, sigmoid } from './model.ts';
 import { matchup, metaParts, roleOnMap, type Scored, scorePicks, WEIGHTS, zscores } from './scoring.ts';
@@ -14,7 +14,9 @@ const pct = (p: number) => `${(p * 100).toFixed(1)}%`;
 const pp = (v: number) => `${v >= 0 ? '+' : ''}${(v * 25).toFixed(1)}%p`;
 
 /** `inv` is the collection of whoever picks next on our team; `owner` names that friend when it is not the player. */
-export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftState, ctx: Ctx, mains: string[], summary: DataSummary, inv?: Inventory | null, owner?: string): DraftAnalysis {
+export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftState, ctx: Ctx, mains: string[], summary: DataSummary, given?: Inventory | null, owner?: string): DraftAnalysis {
+  // This season's lent brawlers can be picked like the player's own.
+  const inv = given && lend(given);
   const byKey = new Map(roster.map((b) => [b.key, b]));
   const ko = (k: string) => brawlerName(byKey.get(k), k);
   const taken = new Set([...state.bans, ...state.ally, ...state.enemy]);
@@ -146,6 +148,7 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
       const rec = toRec(s, state.ally, model.winProb([...state.ally, s.key], state.enemy, ctx));
       if (!r) return rec;
       const own: Reason[] = r.missing.slice(0, 2).map((text, i) => ({ kind: 'risk', text, value: -1 + i * 0.1 }));
+      if (r.lent) own.unshift({ kind: 'mains', text: t('이번 시즌 무료 만렙', 'Free at power 11 this season'), value: 0.06 });
       if (r.familiar) own.push({ kind: 'mains', text: owner ? t(`${owner}님이 많이 해 본 브롤러`, `One ${owner} has played a lot`) : t('내가 많이 해 본 브롤러', 'One I have played a lot'), value: 0.05 });
       return { ...rec, ready: r, score: Math.max(0, Math.min(100, s.score + r.delta)), reasons: [...own, ...rec.reasons].slice(0, 7) };
     })

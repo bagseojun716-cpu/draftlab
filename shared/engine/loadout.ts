@@ -10,7 +10,7 @@ import { bushiness, isOpen, isWatery, mapFeature } from '../meta/mapFeatures.ts'
 import { LOADOUT_SOURCE, SOMEONE_AVOID, SOMEONE_PAIRS, SOMEONE_SITUATIONS, SOMEONE_VIDEOS, someoneLoadout } from '../meta/someone.ts';
 import { type BrawlUpPage, squash } from '../meta/siteParse.ts';
 import { getAbilities, siteFacts } from './facts.ts';
-import { type Inventory, readiness } from './inventory.ts';
+import { type Inventory, lend, readiness } from './inventory.ts';
 
 const GEAR_CODE: Record<string, string> = {
   S: 'SHIELD', D: 'DAMAGE', V: 'VISION', P: 'SPEED', H: 'HEALTH', C: 'SUPER CHARGE', R: 'RELOAD SPEED', G: 'GADGET COOLDOWN', M: 'MYTHIC',
@@ -74,7 +74,8 @@ function finish(opts: Raw[]): LoadoutOption[] {
     .map(({ some: _, ...o }) => o);
 }
 
-export function loadout(roster: Brawler[], key: string, map: string | null, mode: string | null, ally: string[], enemy: string[], inv?: Inventory | null): LoadoutAdvice {
+export function loadout(roster: Brawler[], key: string, map: string | null, mode: string | null, ally: string[], enemy: string[], given?: Inventory | null): LoadoutAdvice {
+  const inv = given && lend(given);
   const roleOf = (k: string): Role => roster.find((b) => b.key === k)?.role ?? 'unknown';
   const f = mapFeature(map);
   const bush = f ? bushiness(f) : 0.5;
@@ -196,6 +197,7 @@ export function loadout(roster: Brawler[], key: string, map: string | null, mode
 
   const video = SOMEONE_VIDEOS.find((v) => v.id === (LOADOUT_SOURCE[key] ?? 'd-_7M5n1iD8'))!;
   const notes: string[] = [...lack];
+  if (own?.lent) notes.push(t('경쟁전이 이번 시즌에 무료로 빌려주는 만렙이에요.', 'Ranked lends you this one at power 11 this season.'));
   if (!some) notes.push(t('세팅 자료가 적은 브롤러예요. 맵과 상대 조합으로 골랐어요.', 'Little loadout data for this brawler yet: chosen from the map and the enemy picks.'));
   if (map && !f) notes.push(t('이 맵의 부시 자료가 없어 부시를 보통으로 보고 골랐어요.', 'No bush data for this map, so an average amount was assumed.'));
   if (!ab.sp.length) notes.push(t('스타파워·가젯 목록이 아직 없어요 (공식 API 동기화 필요).', 'No list of star powers and gadgets yet (the official API has to be synced).'));

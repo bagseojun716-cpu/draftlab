@@ -127,7 +127,7 @@ export function DraftPage({ visible }: { visible: boolean }) {
 
   const loadout = (
     <ErrorBoundary>
-      <LoadoutPanel map={board.map} mode={board.mode} ally={board.ally} enemy={d.state.enemy} mySeat={board.mySeat} owned={d.owned} />
+      <LoadoutPanel map={board.map} mode={board.mode} ally={board.ally} enemy={d.state.enemy} mySeat={board.mySeat} owned={d.owned} onMine={d.play} />
     </ErrorBoundary>
   );
 

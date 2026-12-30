@@ -47,6 +47,7 @@ export function LoadoutPanel({
   enemy,
   mySeat,
   owned,
+  onMine,
 }: {
   map: string | null;
   mode: string | null;
@@ -54,6 +55,8 @@ export function LoadoutPanel({
   enemy: string[];
   mySeat: number | null;
   owned?: Record<string, Inventory>;
+  /** The player swapped to this brawler of ours. */
+  onMine?: (k: string) => void;
 }) {
   const { name } = useApp();
   const { data, error, keys, mine } = useLoadout(map, mode, ally, enemy, mySeat, owned);
@@ -74,6 +77,11 @@ export function LoadoutPanel({
           </button>
         ))}
       </div>
+      {onMine && key !== mine && (
+        <button className="btn small-btn kit-swap" onClick={() => onMine(key)}>
+          {mine ? t('이 브롤러로 교환했어요', 'I swapped to this one') : t('이게 내 브롤러예요', 'This one is mine')}
+        </button>
+      )}
       {error && <p className="error small">{error}</p>}
       {d && (
         <>

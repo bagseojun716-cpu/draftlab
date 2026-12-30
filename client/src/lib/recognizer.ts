@@ -18,6 +18,7 @@ import { t } from '../../../shared/i18n.ts';
 import type { Brawler, Side } from '../../../shared/types.ts';
 import { buildEmoji, type EmojiTemplate, rankEmoji, WIN } from './emojiMatch.ts';
 import { emojiUrl, loadArt, portraitUrl } from './images.ts';
+import { sleep } from './ticker.ts';
 
 export type SlotKind = 'bans' | 'ally' | 'enemy';
 export type TemplateKind = 'pick' | 'ban' | 'map';
@@ -84,6 +85,10 @@ export const DEFAULT_MIN_SCORE = 0.55;
 export const DEFAULT_MIN_MARGIN = 0.03;
 const LOCK_GREEN_RATIO = 0.05;
 const LOCK_RED_RATIO = 0.15; // measured: 0.30+ with ⊘, 0.00 without
+/** Missing pictures are asked for again after this, then ever more rarely; a brand-new brawler may have none yet. */
+const FILL_FIRST_MS = 3000;
+const FILL_MOST_MS = 60_000;
+const FILL_TRIES = 15;
 /** Brawler key used for images taught as "empty slot". */
 export const EMPTY_KEY = '__EMPTY__';
 
@@ -301,35 +306,49 @@ export class Recognizer {
 
   static async create(roster: Brawler[], taught: TaughtImage[]): Promise<Recognizer> {
     const r = new Recognizer();
-    await Promise.all(
-      roster
-        .filter((b) => b.id)
-        .map(async (b) => {
-          try {
-            const img = await loadArt(portraitUrl(b.id!));
-            const w = img.width;
-            for (const s of [1, 0.82]) {
-              const side = w * s;
-              r.pick.push({ key: b.key, d: describe(img, (w - side) / 2, (w - side) / 2, side, side) });
-            }
-          } catch {
-            /* portrait unavailable: brawler can still be taught */
-          }
-        }),
-    );
-    await Promise.all(
-      roster
-        .filter((b) => b.id)
-        .map(async (b) => {
-          try {
-            r.emoji.push(buildEmoji(b.key, await loadArt(emojiUrl(b.id!))));
-          } catch {
-            /* emoji unavailable: this ban can still be taught */
-          }
-        }),
-    );
+    const known = roster.filter((b) => b.id);
+    const faces = await r.load(known, r.addPortrait);
+    const emoji = await r.load(known, r.addEmoji);
     for (const one of taught) await r.addTaught(one);
+    if (faces.length || emoji.length) void r.fill(faces, emoji);
     return r;
+  }
+
+  private stopped = false;
+  /** This recognizer is no longer used: stop asking for its missing pictures. */
+  stop() {
+    this.stopped = true;
+  }
+
+  private addPortrait = async (b: Brawler) => {
+    const img = await loadArt(portraitUrl(b.id!));
+    const w = img.width;
+    for (const s of [1, 0.82]) {
+      const side = w * s;
+      this.pick.push({ key: b.key, d: describe(img, (w - side) / 2, (w - side) / 2, side, side) });
+    }
+  };
+  private addEmoji = async (b: Brawler) => {
+    this.emoji.push(buildEmoji(b.key, await loadArt(emojiUrl(b.id!))));
+  };
+
+  /** Loads one kind of picture for these brawlers; returns those it could not get. */
+  private async load(list: Brawler[], add: (b: Brawler) => Promise<void>): Promise<Brawler[]> {
+    const got = await Promise.all(list.map((b) => add(b).then(() => true, () => false)));
+    return list.filter((_, i) => !got[i]);
+  }
+
+  /** Without its picture a brawler is never recognised, so what a weak connection kept away is asked for again. */
+  private async fill(faces: Brawler[], emoji: Brawler[]) {
+    for (let wait = FILL_FIRST_MS, tries = 0; tries < FILL_TRIES && (faces.length || emoji.length); tries++, wait = Math.min(wait * 2, FILL_MOST_MS)) {
+      await sleep(wait);
+      if (this.stopped) return;
+      const before = faces.length + emoji.length;
+      faces = await this.load(faces, this.addPortrait);
+      emoji = await this.load(emoji, this.addEmoji);
+      // Answers given without the new pictures are worked out again.
+      if (faces.length + emoji.length < before) this.cache.clear();
+    }
   }
 
   async addTaught(t: TaughtImage) {

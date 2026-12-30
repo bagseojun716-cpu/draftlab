@@ -8,7 +8,8 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { analyzeDraft } from '../../shared/engine/draft.ts';
-import { provideFacts } from '../../shared/engine/facts.ts';
+import { freeBrawlers, provideFacts } from '../../shared/engine/facts.ts';
+import { freeAt, newerFree } from '../../shared/meta/free.ts';
 import { cleanTag, type Inventory, parsePlayer } from '../../shared/engine/inventory.ts';
 import { matesFromBattles } from '../../shared/engine/party.ts';
 import { answer, type DaptyWorld } from '../../shared/dapty/answer.ts';
@@ -32,6 +33,7 @@ import {
   deleteTemplate,
   getAbilities,
   getBuffies,
+  getFree,
   getRoster,
   listTemplates,
   getSettings,
@@ -63,6 +65,7 @@ provideFacts({
   abilities: getAbilities,
   buffies: (k) => getBuffies().has(k),
   pro: proNow,
+  free: () => freeAt(newerFree(getFree(), published()?.free)),
   top: () => (getModel().topMatches ? getModel().top : null),
 });
 const proSource = (p: ProStats | null) => ({
@@ -320,6 +323,9 @@ app.post(
 );
 
 // ---------- the player's own collection ----------
+app.get('/api/free', (_req, res) => {
+  res.json(freeBrawlers());
+});
 app.get('/api/parts', (_req, res) => {
   res.json(Object.fromEntries(getRoster().map((b) => [b.key, { ...getAbilities(b.key), buffies: getBuffies().has(b.key) }])));
 });

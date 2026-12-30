@@ -4,7 +4,7 @@
  */
 import { type Bundle, isBundle, unpackAbilities, unpackRoster, unpackStats, unpackTop } from '../../../shared/engine/bundle.ts';
 import { analyzeDraft } from '../../../shared/engine/draft.ts';
-import { hasBuffies, provideFacts, type SiteSource } from '../../../shared/engine/facts.ts';
+import { freeBrawlers, hasBuffies, provideFacts, type SiteSource } from '../../../shared/engine/facts.ts';
 import { loadout } from '../../../shared/engine/loadout.ts';
 import { upgradeAdvice } from '../../../shared/engine/upgrade.ts';
 import { type Ctx, MetaModel } from '../../../shared/engine/model.ts';
@@ -12,6 +12,7 @@ import { META_MIX, WEIGHTS } from '../../../shared/engine/scoring.ts';
 import { brawlerDetail, summarise, tierList } from '../../../shared/engine/service.ts';
 import { addMatches } from '../../../shared/engine/stats.ts';
 import { BUFFIE_BRAWLERS } from '../../../shared/meta/buffies.ts';
+import { FREE_SEED, freeAt, newerFree } from '../../../shared/meta/free.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
 import { getLang, learnKorean, t } from '../../../shared/i18n.ts';
 import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, parseMapTitle, parsePlanetMap, type PlanetMap, planetSlug, squash } from '../../../shared/meta/siteParse.ts';
@@ -147,6 +148,7 @@ provideFacts({
   },
   abilities: (k) => unpackAbilities(world!.bundle, k),
   buffies: (k) => (world!.bundle.buffies?.length ? world!.bundle.buffies : BUFFIE_BRAWLERS).includes(k),
+  free: () => freeAt(newerFree(FREE_SEED, world?.bundle.free)),
   pro: () => (isProStats(world?.bundle.pro) ? world!.bundle.pro : null),
   top: () => world?.top ?? null,
 });
@@ -325,6 +327,10 @@ export const localApi: Api = {
   parts: async () => {
     const w = await open();
     return Object.fromEntries(w.roster.map((b) => [b.key, { ...unpackAbilities(w.bundle, b.key), buffies: hasBuffies(b.key) }]));
+  },
+  free: async () => {
+    await open();
+    return freeBrawlers();
   },
   player: async (tag) => parsePlayer(await playerJson(tag)),
   mates: async (tag) => {

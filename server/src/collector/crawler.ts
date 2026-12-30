@@ -1,16 +1,19 @@
 import { t } from '../../../shared/i18n.ts';
 import { createHash } from 'node:crypto';
 import { config } from '../config.ts';
+import { FREE_COUNT, type Sighting, updateFree } from '../../../shared/meta/free.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
 import {
   addBuffie,
   db,
   ensureBrawler,
+  getFree,
   getSettings,
   insertMatch,
   invalidateRoster,
   type MatchRow,
   saveAbilities,
+  saveFree,
   titleCase,
   touchMap,
   tx,
@@ -25,6 +28,11 @@ const MAX_PLAYERS = 120_000;
 const TOP_SHARE = 0.3;
 const ROSTER_SYNC_MS = 12 * 3600_000;
 const LEADERBOARD_SYNC_MS = 6 * 3600_000;
+const FREE_SYNC_MS = 3 * 3600_000;
+/** While the list of a new season still has gaps. */
+const FREE_FILL_MS = 8 * 60_000;
+/** At most this many players are looked up for the lent brawlers; about half a minute at the usual pace. */
+const FREE_LOOKUPS = 400;
 
 interface RunInfo {
   started: number;
@@ -40,6 +48,7 @@ const state = {
   nextRunAt: null as number | null,
   lastRosterSync: 0,
   lastLeaderboardSync: 0,
+  lastFreeSync: 0,
   /** When the run before this process stored its last match; read once. */
   before: null as number | null,
   timer: null as NodeJS.Timeout | null,
@@ -138,6 +147,35 @@ async function syncBuffies() {
   }
 }
 
+/** Who used which brawler in the ranked games just read: brawler key -> player tag -> when. Gone when the run ends. */
+type Users = Map<string, { id: number; by: Map<string, number> }>;
+/** Finds the brawlers ranked lends this season: the ones used there by players who do not have them at power 11. */
+async function syncFree(users: Users) {
+  const prev = getFree();
+  // One look at the known ones shows that they still are; the others get more looks while the list is incomplete.
+  const each = (key: string) => (prev.keys.includes(key) ? 4 : prev.keys.length < FREE_COUNT ? 6 : 3);
+  const shuffled = <T>(xs: T[]) => xs.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  const looks = shuffled([...users].flatMap(([key, u]) => shuffled([...u.by]).slice(0, each(key)).map(([tag, ts]) => ({ key, id: u.id, tag, ts })))).slice(0, FREE_LOOKUPS);
+  const sightings: Sighting[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < looks.length) {
+      const { key, id, tag, ts } = looks[next++];
+      try {
+        const p = (await bsApi.player(tag)) as { brawlers?: { id: number; power: number }[] };
+        // Power only ever goes up, so what is below 11 now was below 11 in that game.
+        if (p.brawlers?.length && (p.brawlers.find((b) => b.id === id)?.power ?? 0) < 11) sightings.push({ key, ts, who: tag });
+      } catch {
+        /* one player fewer */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(16, config.crawlConcurrency)) }, worker));
+  const now = updateFree(prev, sightings);
+  saveFree(now);
+  if (now.keys.join() !== prev.keys.join()) console.log(`[collector] 이번 시즌 무료 브롤러: ${now.keys.join(', ')}`);
+}
+
 /**
  * Reads one batch of battle logs. `model: false` leaves the statistics alone: over millions of matches they take longer
  * than the reading itself, so a run of many batches does without them.
@@ -176,6 +214,8 @@ export async function runCollector({ model = true } = {}): Promise<RunInfo> {
     const markFail = db.prepare('UPDATE players SET last_crawled = ?, fails = fails + 1 WHERE tag = ?');
     const dropDead = db.prepare('DELETE FROM players WHERE fails >= 3');
     let playerCount = known;
+    const users: Users = new Map();
+    const freeDue = Date.now() - state.lastFreeSync > (getFree().keys.length < FREE_COUNT ? FREE_FILL_MS : FREE_SYNC_MS);
 
     const before = apiStats();
     const began = Date.now();
@@ -196,6 +236,12 @@ export async function runCollector({ model = true } = {}): Promise<RunInfo> {
             // Snowball: players met in ranked games join the queue (their tag only), stronger games first.
             if (m.source === 'ranked') {
               for (const p of item.battle.teams!.flat()) {
+                if (freeDue && m.ts > began - 2 * 86400_000) {
+                  const key = p.brawler.name.toUpperCase();
+                  if (!users.has(key)) users.set(key, { id: p.brawler.id, by: new Map() });
+                  const by = users.get(key)!.by;
+                  by.set(p.tag, Math.max(by.get(p.tag) ?? 0, m.ts));
+                }
                 if (playerCount < MAX_PLAYERS && addPlayer.run(p.tag, Date.now()).changes) playerCount++;
                 meetPlayer.run(m.avgLevel ?? 0, fresh, p.tag);
               }
@@ -217,6 +263,10 @@ export async function runCollector({ model = true } = {}): Promise<RunInfo> {
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(16, config.crawlConcurrency)) }, worker));
     if (fatal) throw fatal;
+    if (freeDue && users.size) {
+      await syncFree(users);
+      state.lastFreeSync = Date.now();
+    }
     dropDead.run();
     const after = apiStats();
     const secs = Math.max(1, (Date.now() - began) / 1000);

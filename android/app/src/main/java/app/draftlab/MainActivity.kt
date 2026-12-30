@@ -172,6 +172,10 @@ class MainActivity : Activity() {
             return if (clip.itemCount > 0) clip.getItemAt(0).text?.toString().orEmpty().take(500) else ""
         }
 
+        /** What the screen reading did lately, for the settings. */
+        @JavascriptInterface
+        fun journal(): String = Journal.read(this@MainActivity)
+
         /** The language picked in the page, for the notification and the messages Android shows. */
         @JavascriptInterface
         fun setLang(lang: String) = Lang.set(this@MainActivity, lang)

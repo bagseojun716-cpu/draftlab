@@ -20,6 +20,8 @@ export interface FactSource {
   buffies(key: string): boolean;
   /** Picks and bans at top-tier tournaments, when they have been collected. */
   pro?(): ProStats | null;
+  /** The brawlers ranked lends to everybody this season (keys). */
+  free?(): string[];
   /** The model of Masters-and-up ranked games only, once those totals exist. */
   top?(): MetaModel | null;
 }
@@ -31,5 +33,6 @@ export const provideFacts = (s: FactSource) => {
 export const siteFacts = (s: SiteSource) => source.site(s);
 export const getAbilities = (key: string) => source.abilities(key);
 export const hasBuffies = (key: string) => source.buffies(key);
+export const freeBrawlers = (): string[] => source.free?.() ?? [];
 export const proFacts = (): ProStats | null => source.pro?.() ?? null;
 export const topFacts = (): MetaModel | null => source.top?.() ?? null;

@@ -1,6 +1,6 @@
 /** Turns screen frames into draft snapshots. Shared by the page (share, phone over USB/Wi-Fi) and the phone app's overlay. */
 import type { LocalHit, Snapshot } from './board.ts';
-import { checkDraftScreen } from './draftScreen.ts';
+import { checkDraftScreen, type DraftCheck } from './draftScreen.ts';
 import { type MapRead, readMapName } from './mapTitle.ts';
 import { type OrderRead, readOrder } from './pickOrder.ts';
 import { type Calibration, type FrameSource, frameSize, loadCalibration, prepareFrame, type Recognizer, type SlotResult } from './recognizer.ts';
@@ -13,6 +13,8 @@ const PATIENCE_MS = 3000;
 export interface FrameRead {
   /** false: lobby, battle or another app. */
   draft: boolean;
+  /** What the check for the draft screen found. */
+  look: DraftCheck;
   snapshot: Snapshot | null;
   results: SlotResult[];
   thumb: (id: string, size?: number) => string;
@@ -40,11 +42,11 @@ export class FrameReader {
     const { w, h } = frameSize(src);
     const look = checkDraftScreen(src);
     let map: MapRead | null = null;
-    // Something over the "VS": the cards and the red half are there, so a map name in the title settles it.
-    const isDraft = !draftOnly || look.ok || (look.blue >= 4 && look.red >= 6 && !!(map = readMapName(src)).map);
+    // Something over the "VS" or a card: most of the left panel is there, so a map name in the title settles it.
+    const isDraft = !draftOnly || look.ok || (look.blue >= 3 && look.red >= 5 && !!(map = readMapName(src)).map);
     if (!isDraft) {
       this.stable.clear();
-      return { draft: false, snapshot: null, results: [], thumb: () => '', map: null, order: null, ms: performance.now() - t0 };
+      return { draft: false, look, snapshot: null, results: [], thumb: () => '', map: null, order: null, ms: performance.now() - t0 };
     }
     if (!this.calib || Math.abs(this.calib.aspect - w / h) >= 0.03) this.calib = loadCalibration(w / h, w, h)!;
     const c = this.calib;
@@ -82,6 +84,6 @@ export class FrameReader {
       bansOver: results.some((r) => r.slot.kind === 'bans' && r.slot.i >= 3 && r.locked),
       still: !live,
     };
-    return { draft: true, snapshot, results, thumb: (id, size = 64) => this.recognizer.crop(src, c.boxes[id], size), map, order, ms: performance.now() - t0 };
+    return { draft: true, look, snapshot, results, thumb: (id, size = 64) => this.recognizer.crop(src, c.boxes[id], size), map, order, ms: performance.now() - t0 };
   }
 }

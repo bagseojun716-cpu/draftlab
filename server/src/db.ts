@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.ts';
 import type { Abilities } from '../../shared/engine/facts.ts';
 import { BUFFIE_BRAWLERS } from '../../shared/meta/buffies.ts';
+import { type Free, FREE_SEED, newerFree } from '../../shared/meta/free.ts';
 import { MODES, SEED_BRAWLERS, SEED_MAPS } from '../../shared/meta/seed.ts';
 import type { Brawler, Role, Settings } from '../../shared/types.ts';
 
@@ -226,6 +227,15 @@ export function getSettings(): Settings {
 export function saveSettings(patch: Partial<Settings>) {
   const st = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   for (const [k, v] of Object.entries(patch)) if (k in DEFAULT_SETTINGS && v !== undefined) st.run(k, JSON.stringify(v));
+}
+
+// ---- the brawlers ranked lends this season ----
+export function getFree(): Free {
+  const r = db.prepare("SELECT value FROM settings WHERE key = 'free'").get() as { value: string } | undefined;
+  return newerFree(FREE_SEED, r && JSON.parse(r.value))!;
+}
+export function saveFree(f: Free) {
+  db.prepare("INSERT INTO settings (key, value) VALUES ('free', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(f));
 }
 
 // ---- matches ----

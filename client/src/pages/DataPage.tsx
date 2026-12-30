@@ -8,9 +8,37 @@ import { Fold } from '../components/Fold.tsx';
 import { useAi } from '../lib/ai.ts';
 import { ago } from '../App.tsx';
 import { api, type UserMatch } from '../lib/api.ts';
+import { copyText } from '../lib/dapty.ts';
 import { chooseLang } from '../lib/lang.ts';
+import { native } from '../lib/native.ts';
 import { STANDALONE } from '../lib/mode.ts';
 import { matchesQuery, ROLE_LABEL, useApp } from '../lib/store.tsx';
+
+/** Inside the app: what the screen reading did, to copy into a problem report. */
+function ReadingLog() {
+  const [text] = useState(() => native()?.journal?.() ?? '');
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <p className="muted small">
+        {t(
+          '추천 창이 안 뜰 때 까닭을 찾는 기록이에요. 게임 화면이나 플레이어 이름은 들어 있지 않고, 휴대폰 밖으로 보내지 않아요.',
+          'Helps to find out why the advice window did not appear. It holds no game pictures and no player names, and it never leaves the phone.',
+        )}
+      </p>
+      {text ? (
+        <>
+          <button className="btn" onClick={() => void copyText(text).then(setCopied)}>
+            {copied ? t('복사했어요', 'Copied') : t('기록 복사', 'Copy the log')}
+          </button>
+          <pre className="reading-log">{text.split('\n').reverse().join('\n')}</pre>
+        </>
+      ) : (
+        <p className="small">{t('아직 기록이 없어요.', 'Nothing recorded yet.')}</p>
+      )}
+    </>
+  );
+}
 
 export function DataPage({ status, refresh }: { status: Status | null; refresh: () => void }) {
   const { roster, mains, setMains, name, reload, modeName } = useApp();
@@ -140,6 +168,12 @@ export function DataPage({ status, refresh }: { status: Status | null; refresh: 
               })}
           </div>
         </Fold>
+
+        {native()?.journal && (
+          <Fold title={t('화면 읽기 기록', 'Screen reading log')} start={open === 'log'}>
+            <ReadingLog />
+          </Fold>
+        )}
 
         {meta && (
           <Fold title={t('추천에 쓰는 자료', 'What the advice is based on')} value={meta.sites.running ? t('가져오는 중…', 'Fetching…') : undefined}>

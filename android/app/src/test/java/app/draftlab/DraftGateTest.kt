@@ -21,6 +21,20 @@ class DraftGateTest {
         assertTrue(panel(2400, 1080))
     }
 
+    /** An emote over two of the cards must not keep the advice away for the whole draft. */
+    @Test
+    fun partlyCoveredPanelPasses() {
+        assertTrue(DraftGate.isDraft(1600, 720) { x, y ->
+            val k = 900.0 / 720
+            when {
+                x * k > 700 -> 0x401515
+                x * k in 460.0..500.0 && y * k < 615 -> 0xFFD020
+                y * k < 615 -> 0x1550FF
+                else -> 0xA01010
+            }
+        })
+    }
+
     @Test
     fun otherScreensDoNot() {
         assertFalse(panel(720, 1600))

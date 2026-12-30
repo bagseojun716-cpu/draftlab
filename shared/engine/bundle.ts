@@ -2,6 +2,7 @@
  * The statistics as one JSON file, for the web page and the phone app that run without a server.
  * It holds totals only (games and wins per brawler, map and pair): no matches, no players.
  */
+import type { Free } from '../meta/free.ts';
 import type { ProStats } from '../meta/pro.ts';
 import type { Brawler, Role } from '../types.ts';
 import type { Abilities } from './facts.ts';
@@ -19,6 +20,8 @@ export interface Bundle {
   abilities: Record<string, string[][]>;
   /** Brawlers that have buffies; missing in older files. */
   buffies?: string[];
+  /** The brawlers ranked lends to everybody this season; missing in older files. */
+  free?: Free;
   /** Picks and bans at top-tier tournaments (Liquipedia, CC-BY-SA 3.0); missing until it has been collected. */
   pro?: ProStats;
   /** The same totals for Masters-and-up ranked games only (the six players' average rank TOP_LEVEL or more), without pairs. */
@@ -61,6 +64,7 @@ export interface BundleInput {
   calibration: Calibration;
   windowDays: number;
   newest: number | null;
+  free?: Free | null;
   pro?: ProStats | null;
   /** Masters-and-up games only. */
   top?: Stats | null;
@@ -83,6 +87,7 @@ export function pack(x: BundleInput): Bundle {
     maps: x.maps.map((m) => [m.name, m.mode]),
     abilities,
     buffies: x.buffies ?? [],
+    ...(x.free ? { free: x.free } : {}),
     ...(x.pro ? { pro: x.pro } : {}),
     ...(x.top?.matches ? { top: { level: TOP_LEVEL, ...tables(keys, x.top) } } : {}),
     keys,

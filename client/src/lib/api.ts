@@ -97,6 +97,8 @@ const serverApi = {
   daptyTool: (ask: ToolAsk) => req<ToolReply>('/dapty/tool', { method: 'POST', json: ask }),
   metaSources: () => req<MetaSources>('/meta/sources'),
   refreshMeta: () => req<{ message: string }>('/meta/refresh', { method: 'POST' }),
+  /** The brawlers ranked lends to everybody this season. */
+  free: () => req<string[]>('/free'),
   phoneStatus: () => req<PhoneStatus>('/phone/status?watching=1'),
   phoneStart: () => req<PhoneStatus>('/phone/start', { method: 'POST' }),
   phoneStop: () => req<PhoneStatus>('/phone/stop', { method: 'POST' }),
@@ -118,7 +120,10 @@ if (!STANDALONE) {
   let parts: Record<string, { sp: string[]; gadget: string[]; gear: string[]; hyper: string[]; buffies: boolean }> = {};
   const read = serverApi.parts;
   serverApi.parts = async () => (parts = await read());
-  provideFacts({ site: () => new Map(), abilities: (k) => parts[k] ?? { sp: [], gadget: [], gear: [], hyper: [] }, buffies: (k) => !!parts[k]?.buffies });
+  let free: string[] = [];
+  const readFree = serverApi.free;
+  serverApi.free = async () => (free = await readFree());
+  provideFacts({ site: () => new Map(), abilities: (k) => parts[k] ?? { sp: [], gadget: [], gear: [], hyper: [] }, buffies: (k) => !!parts[k]?.buffies, free: () => free });
 }
 
 export type Api = typeof serverApi;

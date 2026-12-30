@@ -2,7 +2,8 @@
  * Dapty's answers. Every figure comes from the ranked statistics, the player's own collection or their own games;
  * nothing is made up, and a question outside of that is answered with "I do not know".
  */
-import { getAbilities, hasBuffies } from '../engine/facts.ts';
+import { freeBrawlers, getAbilities, hasBuffies } from '../engine/facts.ts';
+import { lend } from '../engine/inventory.ts';
 import { gearName } from '../engine/loadout.ts';
 import type { MetaModel } from '../engine/model.ts';
 import { matchup } from '../engine/scoring.ts';
@@ -125,6 +126,8 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
     const o = inv?.brawlers[k];
     return !inv ? '' : !o ? t('미보유', 'not owned') : o.power >= MAX_POWER ? t('만렙', 'power 11') : t(`파워 ${o.power}`, `power ${o.power}`);
   };
+  /** For a match this season's lent brawlers count as the player's own. */
+  const usable = inv && lend(inv);
   const stepRow = (s: Step): BrawlerRow => ({ brawler: s.brawler, title: s.label, lines: lines(money(s), figures(s.brawler)), value: topShare(s.brawler) });
   const topic: Topic = { brawler: u.brawlers[0], map: u.map ?? undefined, mode: u.mode ?? undefined };
   const reply = (blocks: (Block | null | false)[], next: string[], keep: Topic | null = topic.brawler || topic.map || topic.mode ? topic : null): DaptyReply => ({ blocks: blocks.filter((b): b is Block => !!b), next: next.slice(0, 4), topic: keep });
@@ -374,7 +377,9 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
         `Since the November 2026 update every rank takes power 11 brawlers only. Diamond and Mythic ask for ${RANKED.brawlers}, and ${RANKED.free} maxed brawlers are lent to you each season. Ranked opens at ${num(RANKED.trophies)} trophies.`,
       ),
     );
-    if (!inv) return reply([lead(t('경쟁전은 이제 만렙 브롤러가 기준이에요.', 'Ranked is all about power 11 brawlers now.')), facts], [Q.costs, Q.meta], null);
+    const lent = freeBrawlers();
+    const free = lent.length > 0 && text(t(`이번 시즌 무료 만렙: ${lent.map(name).join(', ')}`, `Free at power 11 this season: ${lent.map(name).join(', ')}`));
+    if (!inv) return reply([lead(t('경쟁전은 이제 만렙 브롤러가 기준이에요.', 'Ranked is all about power 11 brawlers now.')), facts, free], [Q.costs, Q.meta], null);
     const maxed = maxedOf(inv).length;
     const short = Math.max(0, RANKED.brawlers - maxed);
     const picks = short ? upgradeAdvice(model, roster, inv, world.maps, ask.mains, Math.min(short, 5)) : [];
@@ -382,6 +387,7 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
       [
         lead(short ? t(`만렙 ${maxed}명이라 다이아 조건까지 ${short}명 남았어요.`, `You have ${maxed} at power 11: ${short} more for Diamond.`) : t(`만렙 ${maxed}명으로 다이아와 신화 조건을 이미 채웠어요.`, `With ${maxed} at power 11 you already meet Diamond and Mythic.`)),
         facts,
+        free,
         picks.length > 0 && { kind: 'brawlers', head: t('먼저 채우면 좋은 브롤러', 'Raise these first'), rows: picks.map((p) => ({ brawler: p.brawler, title: t(`파워 ${p.power} → 11`, `Power ${p.power} → 11`), lines: lines(money(levelCost(p.power)), figures(p.brawler)), value: topShare(p.brawler) })) },
       ],
       short ? [Q.next, Q.coins, Q.costs] : [Q.account, Q.hyper, Q.record],
@@ -523,8 +529,8 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
         ? { brawler: r.brawler, title, lines: lines(figures(r.brawler), mapsLine(r.brawler)), value: t(`${r.tier}티어`, `Tier ${r.tier}`) }
         : { brawler: r.brawler, title, lines: [t(`${num(r.sample)}판 · 픽률 ${pct(r.pickRate)}`, `${num(r.sample)} games · picked ${pct(r.pickRate)}`)], value: pct(r.winRate) };
     // The player's best four, without the ones that do badly here.
-    const ready = inv ? rows.filter((r) => (inv.brawlers[r.brawler]?.power ?? 0) >= MAX_POWER).filter((r, i) => i === 0 || (wide ? r.tier < 'C' || r.tier === 'S' : r.winRate >= 0.48)) : [];
-    const others = inv ? rows.slice(0, 12).filter((r) => (inv.brawlers[r.brawler]?.power ?? 0) < MAX_POWER).slice(0, 3) : [];
+    const ready = inv ? rows.filter((r) => (usable!.brawlers[r.brawler]?.power ?? 0) >= MAX_POWER).filter((r, i) => i === 0 || (wide ? r.tier < 'C' || r.tier === 'S' : r.winRate >= 0.48)) : [];
+    const others = inv ? rows.slice(0, 12).filter((r) => (usable!.brawlers[r.brawler]?.power ?? 0) < MAX_POWER).slice(0, 3) : [];
     const first = ready[0] ?? rows[0];
     const ko = `${here}${u.map || u.mode ? '에서는' : '에서'}`;
     return reply(
@@ -538,7 +544,7 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
               ? t(`${ko} ${role} ${subj(name(first.brawler))} 가장 좋아요.`, `For ${here}, ${name(first.brawler)} is the best of the ${role}.`)
               : t(`${ko} ${subj(name(first.brawler))} 가장 좋아요.`, `For ${here}, ${name(first.brawler)} is the best.`),
         ),
-        ready.length > 0 ? { kind: 'brawlers', head: t('내 만렙 중에서', 'From your power 11s'), rows: ready.slice(0, 4).map((r) => line(r, '')) } : { kind: 'brawlers', rows: rows.slice(0, 5).map((r) => line(r, state(r.brawler))) },
+        ready.length > 0 ? { kind: 'brawlers', head: t('내 만렙 중에서', 'From your power 11s'), rows: ready.slice(0, 4).map((r) => line(r, usable!.brawlers[r.brawler].lent ? t('이번 시즌 무료 만렙', 'Free at power 11 this season') : '')) } : { kind: 'brawlers', rows: rows.slice(0, 5).map((r) => line(r, state(r.brawler))) },
         ready.length > 0 && others.length > 0 && { kind: 'brawlers', head: t('키워 두면 좋은 브롤러', 'Worth raising for this'), rows: others.map((r) => line(r, state(r.brawler))) },
         text(
           wide
@@ -600,6 +606,7 @@ function respond(world: DaptyWorld, ask: DaptyAsk, read?: Understood): [DaptyRep
     return reply(
       [
         lead(verdict),
+        !!usable?.brawlers[k]?.lent && text(t('이번 시즌에는 경쟁전에서 무료 만렙으로 쓸 수 있어요. 시즌이 바뀌면 빠져요.', 'This season ranked lends it to you at power 11. That ends with the season.')),
         !!place && text(there >= ENOUGH ? t(`${place}에서는 ${num(there)}판에 승률 ${pct(winThere)}예요.`, `On ${place}: ${pct(winThere)} won over ${num(there)} games.`) : t(`${place} 기록은 아직 부족해요.`, `Not enough games on ${place} yet.`)),
         statBlock(k),
         text([t(`전체 ${roster.length}명 중 ${topShare(k)}예요.`, `${topShare(k)} of all ${roster.length} brawlers.`), strong && `${strong}.`].filter(Boolean).join(' ')),

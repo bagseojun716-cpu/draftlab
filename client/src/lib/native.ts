@@ -29,6 +29,10 @@ interface Bridge {
   place(kind: 'bar' | 'panel', w: number, h: number, x: number, y: number): void;
   /** Overlay page only: the last frame has been handled, the next one may come. */
   frameDone(): void;
+  /** Overlay page only: a line for the app's journal of the screen reading. */
+  note?(text: string): void;
+  /** What the screen reading did lately, one event per line; older apps leave it out. */
+  journal?(): string;
 }
 
 declare global {

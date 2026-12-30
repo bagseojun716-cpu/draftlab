@@ -64,6 +64,15 @@ class OverlayService : Service() {
     private var seq = 0
     /** Looks in a row that brought no picture at all. */
     private var blind = 0
+    /** Times in a row the screen was taken up anew without getting a picture. */
+    private var blindRounds = 0
+    /** Looks outside a draft since the page was last asked whether it is well. */
+    private var quiet = 0
+    /** Frames in a row the page never answered for. */
+    @Volatile private var unanswered = 0
+    /** Main thread only: questions to the page still without an answer. */
+    private var asked = 0
+    private var visible = false
 
     @Volatile private var frame: ByteArray? = null
     @Volatile private var busySince = 0L
@@ -78,20 +87,33 @@ class OverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent == null) {
+            // Android ended the app during the battle and has started this service again, but the permission to read
+            // the screen went with it: only the player can give it anew, so ask for it instead of staying silent.
+            Journal.add(this, "ended-by-android")
+            stoppedFromOutside(R.string.ended_text)
+            quitting = true
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // Android requires the notification before the screen may be read.
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        val data = intent?.let { if (Build.VERSION.SDK_INT >= 33) it.getParcelableExtra(DATA, Intent::class.java) else @Suppress("DEPRECATION") it.getParcelableExtra(DATA) }
-        if (data == null || projection != null) {
-            if (projection == null) stopSelf()
+        if (projection != null) return START_STICKY
+        val data = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(DATA, Intent::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(DATA)
+        if (data == null) {
+            stopSelf()
             return START_NOT_STICKY
         }
         try {
             begin(intent.getIntExtra(RESULT, Activity.RESULT_CANCELED), data)
         } catch (e: Exception) {
+            Journal.add(this, "start-failed", e.toString())
             Toast.makeText(this, Lang.of(this).getString(R.string.failed), Toast.LENGTH_LONG).show()
+            quitting = true
             stopSelf()
+            return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun begin(result: Int, data: Intent) {
@@ -107,7 +129,8 @@ class OverlayService : Service() {
             // may read the screen at a time), or the player stopped it from the status bar. Say so instead of
             // vanishing, and offer to start again.
             override fun onStop() {
-                if (!quitting) stoppedFromOutside()
+                Journal.add(this@OverlayService, if (quitting) "stopped" else "stopped-from-outside")
+                if (!quitting) stoppedFromOutside(R.string.stopped_text)
                 quitting = true
                 stopSelf()
             }
@@ -119,6 +142,7 @@ class OverlayService : Service() {
         screen = p.createVirtualDisplay("draft", w, h, resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, worker)
         displays.registerDisplayListener(rotation, main)
         running = true
+        Journal.add(this, "start", "${BuildConfig.VERSION_NAME} android ${Build.VERSION.SDK_INT} ${w}x$h")
         onChange?.invoke()
         worker.post(looking)
     }
@@ -162,17 +186,7 @@ class OverlayService : Service() {
     private val rotation = object : DisplayManager.DisplayListener {
         override fun onDisplayChanged(id: Int) {
             if (id != Display.DEFAULT_DISPLAY) return
-            val (w, h) = captureSize()
-            worker.post {
-                val old = reader ?: return@post
-                if (old.width == w && old.height == h) return@post
-                val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
-                screen?.surface = null
-                screen?.resize(w, h, resources.displayMetrics.densityDpi)
-                reader = next
-                watching = false
-                old.close()
-            }
+            worker.post { runCatching { fit() } }
             place()
         }
 
@@ -180,13 +194,47 @@ class OverlayService : Service() {
         override fun onDisplayRemoved(id: Int) = Unit
     }
 
+    /** Worker thread. A reader as large as the screen is now; a fresh one also when the size is the same but no pictures come. */
+    private fun fit(anew: Boolean = false) {
+        val old = reader ?: return
+        val (w, h) = captureSize()
+        val turned = old.width != w || old.height != h
+        if (!turned && !anew) return
+        val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        screen?.surface = null
+        if (turned) screen?.resize(w, h, resources.displayMetrics.densityDpi)
+        reader = next
+        watching = false
+        old.close()
+        Journal.add(this, if (turned) "size" else "no-picture-new-reader", "${w}x$h")
+    }
+
+    /** Worker thread. The way the pictures come through may be stuck for good, so it is built anew rather than tried again. */
+    private fun renew() {
+        blind = 0
+        blindRounds++
+        if (blindRounds % 4 == 0 && Build.VERSION.SDK_INT < 34) {
+            // From Android 14 on a permission is good for one virtual display only.
+            val old = reader
+            val p = projection
+            if (old != null && p != null) {
+                screen?.release()
+                screen = p.createVirtualDisplay("draft", old.width, old.height, resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, worker)
+                Journal.add(this, "no-picture-new-display")
+            }
+        }
+        fit(anew = true)
+    }
+
     /** The next look always comes, whatever went wrong in this one: reading must not stop for good while the game goes on. */
     private fun look() {
         try {
             glance()
         } catch (e: RuntimeException) {
+            Journal.add(this, "error", e.toString())
             startOver()
         } catch (e: OutOfMemoryError) {
+            Journal.add(this, "out-of-memory")
             startOver()
         }
     }
@@ -195,7 +243,7 @@ class OverlayService : Service() {
     private fun startOver() {
         runCatching { screen?.surface = null }
         watching = false
-        blind = 0
+        runCatching { renew() }
         worker.removeCallbacks(looking)
         worker.postDelayed(looking, IDLE_EVERY_MS)
     }
@@ -204,13 +252,15 @@ class OverlayService : Service() {
 
     /** One look at the screen. Outside a draft the screen is only copied for a moment every second or so. */
     private fun glance() {
-        val r = reader ?: return
         if (!watching) {
-            screen?.surface = r.surface
+            // A turn of the screen whose message was missed would leave the reader upright for good.
+            fit()
+            screen?.surface = reader?.surface
             watching = true
             worker.postDelayed(looking, SETTLE_MS)
             return
         }
+        val r = reader ?: return
         val now = SystemClock.uptimeMillis()
         var seen = false
         var isDraft = draft
@@ -221,10 +271,13 @@ class OverlayService : Service() {
                 val buf = plane.buffer
                 val px = plane.pixelStride
                 val row = plane.rowStride
-                isDraft = DraftGate.isDraft(img.width, img.height) { x, y ->
+                val gate = DraftGate.look(img.width, img.height) { x, y ->
                     val i = y * row + x * px
                     (buf.get(i).toInt() and 255 shl 16) or (buf.get(i + 1).toInt() and 255 shl 8) or (buf.get(i + 2).toInt() and 255)
                 }
+                isDraft = gate.ok
+                if (isDraft && !draft) Journal.add(this, "draft-screen", "blue ${gate.blue}/5 red ${gate.red}/7")
+                else if (gate.near && !draft) Journal.add(this, "almost-draft", "blue ${gate.blue}/5 red ${gate.red}/7")
                 if (isDraft && busySince == 0L) {
                     val wide = Bitmap.createBitmap(row / px, img.height, Bitmap.Config.ARGB_8888)
                     buf.rewind()
@@ -242,14 +295,22 @@ class OverlayService : Service() {
         } catch (e: IllegalStateException) {
             // The reader was replaced while the screen was turning.
         }
-        if (seen) blind = 0
-        else if (++blind < (if (draft) BLIND_DRAFT else BLIND_IDLE)) {
+        if (seen) {
+            blind = 0
+            blindRounds = 0
+        } else if (++blind < (if (draft) BLIND_DRAFT else BLIND_IDLE)) {
             // No picture yet: a phone busy with loading the game needs longer than usual, so keep waiting for it.
             if (!draft) {
                 worker.postDelayed(looking, SETTLE_MS)
                 return
             }
         } else if (draft) return startOver()
+        else {
+            // Nothing for a while: the next look goes through a new reader.
+            renew()
+            worker.postDelayed(looking, IDLE_EVERY_MS)
+            return
+        }
         if (seen) {
             if (isDraft) {
                 misses = 0
@@ -257,11 +318,19 @@ class OverlayService : Service() {
             } else if (draft && ++misses >= GONE_AFTER) {
                 draft = false
                 frame = null
+                Journal.add(this, "draft-gone")
                 call("window.__onGone && window.__onGone()")
             }
         }
         // A page that does not answer (still loading) must not stop the reading for good.
-        if (busySince != 0L && now - busySince > BUSY_LIMIT_MS) busySince = 0L
+        if (busySince != 0L && now - busySince > BUSY_LIMIT_MS) {
+            busySince = 0L
+            if (++unanswered >= DEAD_AFTER) {
+                Journal.add(this, "page-silent")
+                unanswered = 0
+                rebuildWindow()
+            }
+        }
         if (draft && misses == 0 && frame != null && busySince == 0L) {
             busySince = now
             call("window.__onFrame && window.__onFrame(${++seq})")
@@ -271,13 +340,29 @@ class OverlayService : Service() {
             screen?.surface = null
             watching = false
             blind = 0
+            if (++quiet >= ASK_PAGE_EVERY) {
+                quiet = 0
+                askPage()
+            }
             worker.postDelayed(looking, IDLE_EVERY_MS)
         }
     }
 
+    /** During the battle: a page that has died without a word is built anew, so it is ready when the next draft comes. */
+    private fun askPage() = main.post {
+        val page = web ?: return@post
+        if (asked >= 2) {
+            Journal.add(this, "page-dead")
+            rebuildWindow()
+            return@post
+        }
+        asked++
+        page.evaluateJavascript("typeof window.__onFrame") { if (it == "\"function\"") asked = 0 }
+    }
+
     private fun call(js: String) = main.post { web?.evaluateJavascript(js, null) }
 
-    private fun stoppedFromOutside() {
+    private fun stoppedFromOutside(why: Int) {
         val text = Lang.of(this)
         Toast.makeText(this, text.getString(R.string.stopped_toast), Toast.LENGTH_LONG).show()
         val m = getSystemService(NotificationManager::class.java)
@@ -293,8 +378,8 @@ class OverlayService : Service() {
             Notification.Builder(this, "notice")
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(text.getString(R.string.stopped_title))
-                .setContentText(text.getString(R.string.stopped_text))
-                .setStyle(Notification.BigTextStyle().bigText(text.getString(R.string.stopped_text)))
+                .setContentText(text.getString(why))
+                .setStyle(Notification.BigTextStyle().bigText(text.getString(why)))
                 .setContentIntent(again)
                 .setAutoCancel(true)
                 .build(),
@@ -308,7 +393,10 @@ class OverlayService : Service() {
         val themed = ContextThemeWrapper(this, R.style.App)
         val view = WebView(themed)
         view.setBackgroundColor(Color.TRANSPARENT)
-        Web.setUp(view, { frame }, { null }, { }, ::rebuildWindow)
+        Web.setUp(view, { frame }, { null }, { }) {
+            Journal.add(this, "page-ended-by-android")
+            rebuildWindow()
+        }
         view.addJavascriptInterface(Bridge(), "DraftNative")
         view.isVerticalScrollBarEnabled = false
         web = view
@@ -331,7 +419,12 @@ class OverlayService : Service() {
             web = null
             holder = null
             busySince = 0L
-            if (!quitting) showWindow()
+            unanswered = 0
+            asked = 0
+            visible = false
+            // Hidden until the new page says where it wants to be.
+            wantW = 0
+            if (!quitting) runCatching { showWindow() }.onFailure { Journal.add(this, "window-failed", it.toString()) }
         }
     }
 
@@ -357,7 +450,18 @@ class OverlayService : Service() {
             params.flags = SHOWN_FLAGS
             settle(d, (wantX * density).roundToInt() + spots.getInt("dx_$kind", 0), (wantY * density).roundToInt() + spots.getInt("dy_$kind", 0))
         }
-        runCatching { windows.updateViewLayout(box, params) }
+        val show = params.alpha > 0f
+        runCatching { windows.updateViewLayout(box, params) }.onFailure {
+            // Android has taken the window away: put it back.
+            Journal.add(this, "window-lost", it.toString())
+            runCatching { windows.addView(box, params) }
+        }
+        if (show != visible) {
+            visible = show
+            Journal.add(this, if (show) "window-shown" else "window-hidden")
+            // After minutes at one pixel the page has let go of its picture: have it drawn at once.
+            if (show) web?.invalidate()
+        }
     }
 
     /** Keeps the window off the parts of the screen that are read: the left panel and the map title. */
@@ -448,7 +552,12 @@ class OverlayService : Service() {
         @JavascriptInterface
         fun frameDone() {
             busySince = 0L
+            unanswered = 0
         }
+
+        /** What the page made of the screen, for the journal. */
+        @JavascriptInterface
+        fun note(text: String) = Journal.add(this@OverlayService, "page", text)
 
         @JavascriptInterface
         fun openOverlaySettings() = Unit
@@ -503,6 +612,10 @@ class OverlayService : Service() {
         /** Looks without a picture before the screen is let go and taken up again. */
         private const val BLIND_IDLE = 8
         private const val BLIND_DRAFT = 16
+        /** Frames in a row without an answer (5 s each) before the page counts as dead. */
+        private const val DEAD_AFTER = 4
+        /** Looks outside a draft between two questions to the page, about half a minute. */
+        private const val ASK_PAGE_EVERY = 22
         private const val NOTICE_ID = 2
         /** In units of a screen 900 high. */
         private const val CLEAR_LEFT = 712

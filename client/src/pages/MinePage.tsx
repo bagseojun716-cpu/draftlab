@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { gearName } from '../../../shared/engine/loadout.ts';
 import { gameName, getLang, t } from '../../../shared/i18n.ts';
-import { cleanTag, type Inventory, type OwnedBrawler, type Readiness, readiness } from '../../../shared/engine/inventory.ts';
+import { cleanTag, type Inventory, type OwnedBrawler, lent, type Readiness, readiness } from '../../../shared/engine/inventory.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { ProfileIcon } from '../components/ProfileIcon.tsx';
 import { SplitBar } from '../components/Charts.tsx';
@@ -28,7 +28,12 @@ export function Collection() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [parts, setParts] = useState<Record<string, Parts>>({});
+  const [free, setFree] = useState<string[]>([]);
   useEffect(() => {
+    api
+      .free()
+      .then(setFree)
+      .catch(() => {});
     api
       .parts()
       .then(setParts)
@@ -57,6 +62,7 @@ export function Collection() {
     setInventory({ ...inv, brawlers });
   };
 
+  const known = free.filter((k) => roster.some((b) => b.key === k));
   const sel = open ? roster.find((b) => b.key === open) : null;
   return (
     <>
@@ -79,6 +85,20 @@ export function Collection() {
                 ]}
               />
             )}
+            {known.length > 0 && (
+              <div className="free-six">
+                <h3>{t('이번 시즌 무료 만렙', 'Free at power 11 this season')}</h3>
+                <p className="small muted">{t('경쟁전에서 누구나 쓸 수 있어서 픽 추천에도 넣어요.', 'Everybody can use them in ranked, so the pick advice counts them in.')}</p>
+                <ul>
+                  {known.map((k) => (
+                    <li key={k}>
+                      <Avatar k={k} size={48} />
+                      <span>{name(k)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <input className="search" placeholder={t('이름이나 초성으로 찾기', 'Find by name')} value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="chips">
               {FILTERS.map(([f, label]) => (
@@ -94,6 +114,7 @@ export function Collection() {
                 <Avatar k={b.key} size={90} dim={!r?.owned} />
                 <b>{name(b.key)}</b>
                 <span className="muted small">{!r ? '' : !r.owned ? t('미보유', 'Not owned') : (r.missing[0] ?? t('준비 완료', 'Ready'))}</span>
+                {inventory && Object.keys(parts).length > 0 && free.includes(b.key) && lent(inventory, b.key) && <span className="small free-tag">{t('경쟁전 무료', 'Free in ranked')}</span>}
                 {r?.owned && (
                   <span className="meter">
                     <i style={{ width: `${r.percent}%` }} />

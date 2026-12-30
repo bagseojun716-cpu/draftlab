@@ -9,10 +9,12 @@ export const artUrl = (id: number) => `${CDN}/model/${id}.png`;
 export const emojiUrl = (id: number) => (STANDALONE ? `${CDN}/emoji/${id}.png` : `/api/emoji/${id}`);
 
 const STORE = 'draftlab-art';
+const ART_WAIT_MS = 12_000;
 
 async function picture(url: string): Promise<Blob> {
   const hit = STANDALONE ? await caches.open(STORE).then((c) => c.match(url)).catch(() => undefined) : undefined;
-  const r = hit ?? (await fetch(url));
+  // A request that never ends would keep everything else waiting for this one picture.
+  const r = hit ?? (await fetch(url, { signal: AbortSignal.timeout?.(ART_WAIT_MS) }));
   if (!r.ok) throw new Error(`${url} ${r.status}`);
   const copy = r.clone();
   const blob = await r.blob();

@@ -9,5 +9,6 @@
     <string name="notice_channel">Screen reading stopped</string>
     <string name="stopped_title">Game screen reading stopped</string>
     <string name="stopped_text">Android lets only one app read the screen at a time, so a screen recording or another app\'s screen share stops DraftLab, and so does stopping the share from the status bar. Tap to start again.</string>
+    <string name="ended_text">Your phone closed DraftLab while you were playing. Tap to start again.</string>
     <string name="stopped_toast">DraftLab stopped reading the screen. Tap its notice to start again</string>
 </resources>

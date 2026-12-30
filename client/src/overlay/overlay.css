@@ -155,6 +155,7 @@ body { min-height: 0; }
 .ov-list .first .ov-sub { color: var(--fog); }
 .ov-score { font: 400 22px/1 var(--display); }
 .ov-score.first { font-size: 32px; color: var(--cta); }
+.ov-body .ov-swap { min-height: 40px; padding: 0 12px; color: var(--cta-ink); font-weight: 600; background: var(--cta); }
 .ov-foot { display: flex; flex: none; height: 40px; background: var(--base); }
 .ov-foot button { flex: 1; color: var(--fog-2); }
 .ov-foot button.on { color: var(--cta-ink); font-weight: 600; background: var(--cta); }
@@ -162,6 +163,7 @@ body { min-height: 0; }
 .ov-body { flex: 1; display: grid; align-content: start; gap: 8px; padding: 2px 14px 12px; overflow-y: auto; scrollbar-width: none; }
 .ov-who { display: flex; align-items: center; gap: 8px; }
 .ov-big { flex: 1; min-width: 0; font: 400 24px/1.05 var(--display); }
+.ov-big small { display: block; margin-top: 3px; font: 400 12px/1.2 var(--body); color: var(--cta); }
 .ov .part-label { font-size: 11.5px; }
 .ov .part-row { grid-template-columns: 6em minmax(0, 1fr); gap: 8px; }
 .ov .part-note { display: none; }

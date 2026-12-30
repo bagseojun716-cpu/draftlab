@@ -3,7 +3,7 @@
  * The point values are DraftLab's own judgement: no match data says what a missing gear costs.
  */
 import { t } from '../i18n.ts';
-import { getAbilities, hasBuffies } from './facts.ts';
+import { freeBrawlers, getAbilities, hasBuffies } from './facts.ts';
 
 export interface OwnedBrawler {
   power: number;
@@ -14,6 +14,8 @@ export interface OwnedBrawler {
   /** Upgrades for the gadgets, star powers and hypercharge; only some brawlers have them in the game. */
   buffies: { gadget: boolean; sp: boolean; hyper: boolean };
   trophies: number;
+  /** Not the player's own: lent by ranked this season. */
+  lent?: true;
 }
 /** The player's profile as the game shows it; absent when the collection was marked by hand. */
 export interface Profile {
@@ -45,6 +47,8 @@ export interface Readiness {
   missing: string[];
   /** +1 / +2 when it is one of the player's most played brawlers. */
   familiar: number;
+  /** Lent to everybody by ranked this season. */
+  lent?: true;
 }
 
 const TAG = /^[0289PYLQGRJCUV]{3,15}$/;
@@ -85,6 +89,28 @@ export function parsePlayer(json: unknown): Inventory {
     winsDuo: n(p.duoVictories),
   };
   return { tag: p.tag.replace(/^#/, ''), name: String(p.name ?? ''), t: Date.now(), brawlers, profile };
+}
+
+/** Is the brawler ranked lends this season better than the player's own one? */
+export function lent(inv: Inventory, key: string): boolean {
+  if (!freeBrawlers().includes(key)) return false;
+  const o = inv.brawlers[key];
+  const ab = getAbilities(key);
+  const has = (mine: string[], all: string[], n = 1) => mine.filter((x) => all.includes(x)).length >= Math.min(n, all.length);
+  return !(o && o.power >= 11 && has(o.sp, ab.sp) && has(o.gadget, ab.gadget) && has(o.gear, ab.gear, 2));
+}
+/**
+ * What the player can use in ranked: their own brawlers, and this season's lent ones at full strength where their own
+ * is missing, below power 11 or without its parts. Only for advice about a match; what to raise next goes by what is really owned.
+ */
+export function lend(inv: Inventory): Inventory {
+  const brawlers = { ...inv.brawlers };
+  for (const k of freeBrawlers()) {
+    if (!lent(inv, k)) continue;
+    const ab = getAbilities(k);
+    brawlers[k] = { power: 11, sp: [...ab.sp], gadget: [...ab.gadget], gear: [...ab.gear], hyper: ab.hyper.length > 0, buffies: { gadget: true, sp: true, hyper: true }, trophies: brawlers[k]?.trophies ?? 0, lent: true };
+  }
+  return { ...inv, brawlers };
 }
 
 /** The loadout the advice would choose if everything were owned. */
@@ -142,6 +168,7 @@ export function readiness(inv: Inventory, key: string, want?: Wanted): Readiness
   const cost = Math.min(30, missing.reduce((s, [c]) => s + c, 0));
   return {
     owned: true,
+    ...(o.lent ? { lent: true as const } : {}),
     percent: Math.round((100 * have) / all),
     delta: Math.round((familiar - cost) * 10) / 10,
     missing: missing.sort((a, b) => b[0] - a[0]).map(([, text]) => text),

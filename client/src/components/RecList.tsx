@@ -56,6 +56,7 @@ function Reasons({ rec }: { rec: Recommendation }) {
 /** How ready the player's own copy of the brawler is. */
 export function Ready({ rec }: { rec: Recommendation }) {
   if (!rec.ready) return null;
+  if (rec.ready.lent) return <span className="ready">{t('이번 시즌 무료 만렙', 'Free at power 11 this season')}</span>;
   return (
     <span className="ready">
       <span className="ring" style={{ '--p': rec.ready.percent } as React.CSSProperties} />
@@ -105,7 +106,7 @@ export function RecList({ kind, recs, onSelect }: { kind: RecKind; recs: Recomme
         {recs.slice(1).map((r) => {
           const b = byKey.get(r.brawler);
           const on = open === r.brawler;
-          const bad = r.ready?.missing[0];
+          const bad = r.ready?.lent ? t('이번 시즌 무료 만렙', 'Free at power 11 this season') : r.ready?.missing[0];
           return (
             <li key={r.brawler} data-flip={r.brawler}>
               <button className="rec" aria-expanded={on} onClick={() => setOpen(on ? null : r.brawler)}>

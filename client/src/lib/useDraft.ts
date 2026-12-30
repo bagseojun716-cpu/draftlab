@@ -5,7 +5,7 @@ import { turnInfo } from '../../../shared/draftOrder.ts';
 import type { DraftAnalysis, DraftState } from '../../../shared/types.ts';
 import type { Inventory } from '../../../shared/engine/inventory.ts';
 import { api } from './api.ts';
-import { type Board, byHand, compact, EMPTY, follow, type Kind, pickCount, screenGone, type Snapshot, startTrack, steps, type Track } from './board.ts';
+import { type Board, byHand, compact, EMPTY, follow, type Kind, pickCount, playAs, screenGone, type Snapshot, startTrack, steps, type Track } from './board.ts';
 import { type Friend, friendsOn } from './party.ts';
 import { useApp } from './store.tsx';
 import { sleep } from './ticker.ts';
@@ -172,6 +172,9 @@ export function useDraft(overGame = false) {
       return { ...b, bans: without(b.bans), ally: without(b.ally), enemy: without(b.enemy) };
     });
 
+  /** The player says which of our brawlers is theirs now, after a swap on the preparation screen. */
+  const play = (key: string) => edit((b) => playAs(b, key));
+
   /** One recognised frame: a new board if it is a new match, then what is final is filled in. */
   const onSnapshot = useCallback(
     (s: Snapshot) => {
@@ -218,7 +221,7 @@ export function useDraft(overGame = false) {
 
   return {
     board, setBoard, edit, state, analysis, doubt, thinking: advised !== state || !!err, err, screen, setScreen, wishes, undo, setUndo, takeBack, recorded, record,
-    picks, banPhase, done, order, taken, turn: ti.turn, nextSlot, place, remove, onSnapshot, reset,
+    picks, banPhase, done, order, taken, turn: ti.turn, nextSlot, place, play, remove, onSnapshot, reset,
     ownerOf, turnOwner, turnSeat: nextAlly, owned, setOwner, partyOn: on,
     /** The preparation screen has no draft layout: all picks are in, or the draft screen left with one unread. */
     prep: picks === 6 || (picks >= 5 && screen === false),

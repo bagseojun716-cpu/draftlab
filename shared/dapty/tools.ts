@@ -4,6 +4,7 @@
  * answered with what would be right.
  */
 import { brawlerName, gameName, getLang, LANGS, t } from '../i18n.ts';
+import { freeBrawlers } from '../engine/facts.ts';
 import type { Inventory } from '../engine/inventory.ts';
 import { tierList } from '../engine/service.ts';
 import { MODES } from '../meta/seed.ts';
@@ -283,11 +284,12 @@ function run(world: DaptyWorld, ask: ToolAsk): ToolReply {
         const o = inv?.brawlers[k];
         return !inv ? null : !o ? t('미보유', 'not owned') : o.power >= MAX_POWER ? t('내 만렙', 'power 11 in this account') : t(`내 파워 ${o.power}`, `power ${o.power} in this account`);
       };
+      const lent = freeBrawlers();
       const shown = rows.slice(0, 15);
       return list(
         [
           `${where ? `${gameName(where)}${m ? ` (${modeOf(m)})` : ''}` : m ? modeOf(m) : t('경쟁전 전체', 'All ranked maps')}: ${t(`최근 ${world.windowDays}일 경쟁전 ${num(matches ?? 0)}판`, `${num(matches ?? 0)} ranked matches of the last ${world.windowDays} days`)}`,
-          ...shown.map((r, i) => `${i + 1}. ${[name(r.brawler), t(`승률 ${pct(r.winRate)}`, `${pct(r.winRate)} won`), t(`픽률 ${pct(r.pickRate)}`, `picked ${pct(r.pickRate)}`), t(`${num(r.sample)}판`, `${num(r.sample)} games`), t(`${r.tier}티어`, `Tier ${r.tier}`), state(r.brawler)].filter(Boolean).join(' | ')}`),
+          ...shown.map((r, i) => `${i + 1}. ${[name(r.brawler), t(`승률 ${pct(r.winRate)}`, `${pct(r.winRate)} won`), t(`픽률 ${pct(r.pickRate)}`, `picked ${pct(r.pickRate)}`), t(`${num(r.sample)}판`, `${num(r.sample)} games`), t(`${r.tier}티어`, `Tier ${r.tier}`), state(r.brawler), lent.includes(r.brawler) && t('이번 시즌 무료 만렙', 'Free at power 11 this season')].filter(Boolean).join(' | ')}`),
         ].join('\n'),
         shown.map((r) => r.brawler),
         where || m ? { map: where ?? undefined, mode: m ?? undefined } : null,
@@ -322,7 +324,7 @@ The tools count official ranked matches of the last ${world.windowDays} days: ${
 
 <facts>
 Prices: ${steps.join('; ')}. Power 1 to 11 in all: ${num(levelCost(1).coins)} coins and ${num(levelCost(1).pp)} power points. Gadget ${num(PRICE.gadget)} coins (from power ${UNLOCK.gadget}), gear ${num(PRICE.gear)} (from power ${UNLOCK.gear}), star power ${num(PRICE.sp)} (from power ${UNLOCK.sp}), hypercharge ${num(PRICE.hyper)} (at power ${UNLOCK.hyper}). A pull at the buffie machine: ${num(BUFFIE_PULL.coins)} coins and ${num(BUFFIE_PULL.pp)} power points, and which buffie comes out is luck. As of December 2026.
-Ranked: since November 2026 every rank takes only power 11 brawlers. Diamond and Mythic ask for ${RANKED.brawlers} of them; ${RANKED.free} maxed brawlers are lent to everybody each season; ranked opens at ${num(RANKED.trophies)} trophies.
+Ranked: since November 2026 every rank takes only power 11 brawlers. Diamond and Mythic ask for ${RANKED.brawlers} of them; ${RANKED.free} maxed brawlers are lent to everybody each season${freeBrawlers().length ? ` (now: ${freeBrawlers().map((k) => brawlerName(byKey.get(k), k)).join(', ')}; usable in ranked without owning them, only until the season ends)` : ''}; ranked opens at ${num(RANKED.trophies)} trophies.
 A brawler is finished for ranked with power 11, a gadget, a star power, two gears and its hypercharge.
 Unknown to you: how many coins the player has (ask when it matters), what quests, passes and shop offers pay, and coming updates.
 </facts>

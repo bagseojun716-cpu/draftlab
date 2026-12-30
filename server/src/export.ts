@@ -8,9 +8,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type Bundle, isBundle, mergeStats, pack, unpackAbilities, unpackRoster, unpackStats, unpackTop } from '../../shared/engine/bundle.ts';
 import { digest } from '../../shared/engine/service.ts';
+import { newerFree } from '../../shared/meta/free.ts';
 import { isProStats, proStats } from '../../shared/meta/pro.ts';
 import { readPro } from './collector/proStore.ts';
-import { countMatches, db, eachMatch, getAbilities, getBuffies, getMaps, getRoster, getSettings } from './db.ts';
+import { countMatches, db, eachMatch, getAbilities, getBuffies, getFree, getMaps, getRoster, getSettings } from './db.ts';
 import { dayTotals } from './totals.ts';
 
 const [out, basePath] = process.argv.slice(2);
@@ -59,6 +60,7 @@ const bundle = pack({
     return a.sp.length || !base ? a : unpackAbilities(base, k);
   },
   buffies: [...new Set([...getBuffies(), ...(base?.buffies ?? [])])].sort(),
+  free: newerFree(getFree(), base?.free),
   calibration: calibration.calibrated || !base ? calibration : base.calibration,
   windowDays,
   top,

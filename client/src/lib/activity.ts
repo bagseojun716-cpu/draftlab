@@ -20,13 +20,20 @@ export function noticed(a: Board, b: Board, name: (k: string) => string, mapName
     const n = slotNumbers(b.firstPick).ally[b.mySeat];
     out.push(line(t(`내 자리 확인: ${n}번째 픽`, `My seat: pick ${n}`), t(`나는 ${n}픽`, `I pick no. ${n}`)));
   }
+  // Teammates swapped: the same brawlers on other cards of ours.
+  const moved = b.ally.flatMap((k, i) => (k && a.ally[i] && a.ally[i] !== k && a.ally.includes(k) ? [i] : []));
+  const swap = moved.length >= 2;
+  if (swap) {
+    const me = b.mySeat !== null && moved.includes(b.mySeat) ? b.ally[b.mySeat] : null;
+    out.push(me ? line(t(`픽 교환: 이제 내 브롤러는 ${name(me)}`, `Swapped: I play ${name(me)} now`), t(`나는 ${name(me)}`, `I play ${name(me)}`)) : line(t('팀원끼리 픽을 교환했어요', 'Teammates swapped their picks'), t('팀원 픽 교환', 'Team swap')));
+  }
   const read = (kind: Kind, i: number, k: string) => {
     if (kind === 'bans') return i < 3 ? t(`우리 밴: ${name(k)}`, `Our ban: ${name(k)}`) : t(`상대 밴: ${name(k)}`, `Enemy ban: ${name(k)}`);
     return kind === 'ally' ? t(`우리 픽: ${name(k)}`, `Our pick: ${name(k)}`) : t(`상대 픽: ${name(k)}`, `Enemy pick: ${name(k)}`);
   };
   for (const kind of ['bans', 'enemy', 'ally'] as const)
     b[kind].forEach((k, i) => {
-      if (k && a[kind][i] !== k) out.push(line(read(kind, i, k)));
+      if (k && a[kind][i] !== k && !(swap && kind === 'ally' && moved.includes(i))) out.push(line(read(kind, i, k)));
     });
   return out;
 }

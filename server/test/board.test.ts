@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applySnapshot, type Board, byHand, EMPTY, follow, looksNew, screenGone, type Snapshot, startTrack, steps, type Track } from '../../client/src/lib/board.ts';
+import { applySnapshot, type Board, byHand, EMPTY, follow, looksNew, playAs, screenGone, type Snapshot, startTrack, steps, type Track } from '../../client/src/lib/board.ts';
 
 const maps = [{ name: 'Safe Zone', mode: 'heist', games: 1 }, { name: 'Shooting Star', mode: 'bounty', games: 1 }];
 const snap = (p: Partial<Snapshot>): Snapshot => ({ hits: [], wishes: [null, null, null], map: null, firstPick: null, mySeat: null, lockedPicks: 0, lockedBans: 0, bansOver: false, still: false, ...p });
@@ -119,6 +119,53 @@ test('a board set up by hand on the PC survives the start of the screen sharing'
   assert.deepEqual([pc.t.board.map, pc.t.board.ally[0]], ['Safe Zone', 'BULL']);
   // Over the game it is from an earlier match.
   assert.equal(watch(startTrack(set, true), many(14, () => ({})), 1e6).t.board.map, null);
+});
+
+// ---------- teammates swap their brawlers ----------
+const FULL = { ...OLD, lockedPicks: 6, hits: [...OLD.hits, put('SPIKE', 'ally', 2), put('JESSIE', 'enemy', 1), put('PAM', 'enemy', 2)] };
+const swap = (f: typeof FULL, i: number, j: number) => {
+  const at = (x: number) => f.hits.find((h) => h.kind === 'ally' && h.i === x)!.key;
+  return { ...f, hits: [...f.hits.filter((h) => h.kind !== 'ally' || (h.i !== i && h.i !== j)), put(at(j), 'ally', i), put(at(i), 'ally', j)] };
+};
+
+test('a swap between teammates is the same match, and my brawler changes', () => {
+  for (const base of [FULL, { ...FULL, lockedPicks: 3, hits: FULL.hits.filter((h) => h.kind !== 'enemy' || h.i === 0) }]) {
+    const { t } = watch(startTrack(EMPTY, true), many(5, () => base), 100_000);
+    const after = watch(t, many(12, () => swap(base, 1, 2)), 102_000);
+    assert.equal(after.left, null);
+    assert.deepEqual([after.t.doubt, after.t.board.ally, after.t.board.mySeat, after.t.board.bans[3]], [null, ['BULL', 'SPIKE', 'NITA'], 1, 'GUS']);
+  }
+});
+
+test('all three swapping in a circle, and a swap seen on one card first', () => {
+  const { t } = watch(startTrack(EMPTY, true), many(5, () => FULL), 100_000);
+  const circle = watch(t, many(12, () => swap(swap(FULL, 0, 1), 1, 2)), 102_000);
+  assert.deepEqual([circle.left, circle.t.board.ally], [null, ['NITA', 'SPIKE', 'BULL']]);
+  const half = follow(t, snap({ ...FULL, hits: [put('SPIKE', 'ally', 1)] }), maps, 102_000).track.board;
+  assert.deepEqual(half.ally, ['BULL', 'SPIKE', 'NITA']);
+});
+
+test('a swap while the draft screen was away keeps the match', () => {
+  const { t, from } = dropped(6000, FULL);
+  const back = watch(t, many(12, () => swap(FULL, 0, 1)), from);
+  assert.deepEqual([back.left, back.t.board.ally], [null, ['NITA', 'BULL', 'SPIKE']]);
+});
+
+test('a corrected brawler keeps its correction when it is swapped', () => {
+  let b = applySnapshot(EMPTY, snap(FULL), maps);
+  b = byHand(b, (x) => ({ ...x, ally: ['POCO', 'NITA', 'SPIKE'] }));
+  b = applySnapshot(b, snap(swap(FULL, 0, 1)), maps);
+  assert.deepEqual(b.ally, ['NITA', 'POCO', 'SPIKE']);
+});
+
+test('a swap said by hand on the preparation screen stays, whatever the draft screen says afterwards', () => {
+  const read = applySnapshot(EMPTY, snap(FULL), maps);
+  const said = byHand(read, (b) => playAs(b, 'SPIKE'));
+  assert.deepEqual([said.ally, said.mySeat], [['BULL', 'SPIKE', 'NITA'], 1]);
+  assert.deepEqual(applySnapshot(said, snap(FULL), maps).ally, said.ally, 'the old picture');
+  assert.deepEqual(applySnapshot(said, snap(swap(FULL, 1, 2)), maps).ally, said.ally, 'the new picture');
+  assert.equal(playAs({ ...read, mySeat: null }, 'SPIKE').mySeat, 2);
+  assert.equal(playAs(read, 'NITA'), read);
 });
 
 test('both open picks of a shared turn are current', () => {

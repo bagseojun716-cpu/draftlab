@@ -60,6 +60,8 @@ export function Overlay() {
 
   const [lastRead, setLastRead] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  /** The draft screen is there, but the brawler pictures are still loading (the page has just been started again). */
+  const [waking, setWaking] = useState(false);
 
   // ---------- reading ----------
   const recognizer = useRef<Recognizer | null>(null);
@@ -72,6 +74,7 @@ export function Overlay() {
     Promise.all([api.templates().then((taught) => Recognizer.create(roster, taught)), prepareMapNames(maps.map((m) => m.name)), prepareDigits()])
       .then(([r]) => {
         if (!on) return;
+        recognizer.current?.stop();
         recognizer.current = r;
         reader.current = new FrameReader(r);
         setProblem(r.counts.pick < 60 ? t('브롤러 그림을 못 받았어요. 인터넷을 확인해 주세요.', 'Could not get the brawler pictures. Please check the internet.') : '');
@@ -100,8 +103,16 @@ export function Overlay() {
     // Counts the times the draft screen went. A frame still being read when it went must not bring the window back.
     let gone = 0;
     let lost: ReturnType<typeof setTimeout> | undefined;
+    // One line each in the app's journal per visit to the draft screen.
+    let told = '';
+    const tell = (kind: string, text: string) => {
+      if (told.includes(kind)) return;
+      told += kind;
+      native()?.note?.(text);
+    };
     const leave = () => {
       clearTimeout(lost);
+      setWaking(false);
       if (wasDraft) setLeftAt(Date.now());
       wasDraft = false;
       setScreen(false);
@@ -118,9 +129,19 @@ export function Overlay() {
         canvas.height = bmp.height;
         ctx.drawImage(bmp, 0, 0);
         bmp.close();
-        const r = reader.current?.read(canvas, { live: true });
+        if (!reader.current) {
+          tell('w', 'pictures still loading');
+          setWaking(true);
+          clearTimeout(lost);
+          lost = setTimeout(leave, LOST_MS);
+          return;
+        }
+        const r = reader.current.read(canvas, { live: true });
         if (r?.draft) {
           misses = 0;
+          setWaking(false);
+          tell('d', 'draft read');
+          if (r.snapshot?.map) tell('m', `map ${r.snapshot.map}`);
           setLastRead(Date.now());
           clearTimeout(lost);
           lost = setTimeout(leave, LOST_MS);
@@ -132,8 +153,12 @@ export function Overlay() {
           setScreen(true);
           setResults(r.results.map((x) => ({ ...x, thumb: r.thumb(x.slot.id) })));
           if (r.snapshot) snap.current(r.snapshot);
-        } else if (r && ++misses >= MISSES_TO_LEAVE) leave();
+        } else if (r && ++misses >= MISSES_TO_LEAVE) {
+          tell('n', `not a draft: blue ${r.look.blue}/5 red ${r.look.red}/7 vs ${r.look.vsWhite.toFixed(2)}/${r.look.vsBlack.toFixed(2)}`);
+          leave();
+        }
       } catch (e) {
+        tell('e', `error ${(e as Error).message}`);
         setProblem((e as Error).message);
       } finally {
         native()?.frameDone();
@@ -142,6 +167,7 @@ export function Overlay() {
     window.__onGone = () => {
       gone++;
       misses = 0;
+      told = '';
       reader.current?.clear();
       leave();
     };
@@ -165,7 +191,7 @@ export function Overlay() {
     const id = setTimeout(() => setOpen(false), OPEN_MS);
     return () => clearTimeout(id);
   }, [open, touched]);
-  const shown = !closed && (d.screen === true || late);
+  const shown = waking || (!closed && (d.screen === true || late));
   const screen = useMemo(() => nativeStatus()?.screen ?? { w: Math.max(window.screen.width, window.screen.height), h: Math.min(window.screen.width, window.screen.height) }, []);
   const bar = barPlace(screen);
   useEffect(() => {
@@ -197,7 +223,7 @@ export function Overlay() {
     setLog((l) => [...news.map((x, i) => ({ ...x, id: at + i / 100, at })).reverse(), ...(fresh ? [] : l)].slice(0, 24));
   }, [board, d.undo, name, mapName]);
 
-  const top1 = d.thinking || prep || d.doubt ? undefined : (d.banPhase ? analysis?.banRecs : analysis?.pickRecs)?.[0];
+  const top1 = d.thinking || prep || d.doubt || waking ? undefined : (d.banPhase ? analysis?.banRecs : analysis?.pickRecs)?.[0];
   const said = useRef('');
   useEffect(() => {
     if (!top1 || !shown || said.current === top1.brawler) return;
@@ -241,7 +267,7 @@ export function Overlay() {
   else noMapSince.current ||= clock;
   const askMap = noMapSince.current > 0 && clock - noMapSince.current > NO_MAP_MS;
   // While the screen is being compared with the board, the advice for the old match is not shown.
-  const checking = d.doubt === 'back';
+  const checking = d.doubt === 'back' || waking;
   const count = roster.length - compact([...board.bans, ...board.ally, ...board.enemy]).length;
   const turnSide = list.find((s) => s.n === now[0])?.side;
   const doing: Doing = problem
@@ -424,7 +450,7 @@ export function Overlay() {
           }}
         />
       ) : prep ? (
-        <Kit all={kit.data} keys={kit.keys} mine={kit.mine} />
+        <Kit all={kit.data} keys={kit.keys} mine={kit.mine} onMine={d.play} />
       ) : (
         <ol className="ov-list" ref={rows}>
           {recs.slice(0, 8).map((r, i) => (
@@ -632,7 +658,7 @@ function startsWith(ko: string, c: string): boolean {
   return first === c || (({ ㄱ: 'ㄲ', ㄷ: 'ㄸ', ㅂ: 'ㅃ', ㅅ: 'ㅆ', ㅈ: 'ㅉ' }) as Record<string, string>)[c] === first;
 }
 
-function Kit({ all, keys, mine }: { all: LoadoutAdvice[]; keys: string[]; mine: string | null }) {
+function Kit({ all, keys, mine, onMine }: { all: LoadoutAdvice[]; keys: string[]; mine: string | null; onMine: (k: string) => void }) {
   const { name } = useApp();
   const [sel, setSel] = useState<string | null>(null);
   const key = sel && keys.includes(sel) ? sel : (mine ?? keys[0]);
@@ -655,8 +681,23 @@ function Kit({ all, keys, mine }: { all: LoadoutAdvice[]; keys: string[]; mine: 
             <Avatar k={k} size={k === key ? 44 : 34} dim={k !== key} />
           </button>
         ))}
-        <span className="ov-big">{key ? name(key) : ''}</span>
+        <span className="ov-big">
+          {key ? name(key) : ''}
+          {key && key === mine && <small>{t('내 브롤러', 'My brawler')}</small>}
+        </span>
       </div>
+      {key && key !== mine && (
+        <button
+          className="ov-swap"
+          onClick={() => {
+            onMine(key);
+            setSel(null);
+          }}
+        >
+          {mine ? t('이 브롤러로 교환했어요', 'I swapped to this one') : t('이게 내 브롤러예요', 'This one is mine')}
+        </button>
+      )}
+      {!mine && keys.length > 1 && key === keys[0] && !sel && <p className="ov-note">{t('위에서 내 브롤러를 골라 주세요.', 'Choose your brawler above.')}</p>}
       {a && (
         <>
           {item(t('스타파워', 'Star power'), a.sp[0])}
