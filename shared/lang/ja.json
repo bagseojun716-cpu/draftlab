@@ -995,5 +995,7 @@
  "This season ranked lends it to you at power 11. That ends with the season.": "今シーズンはガチバトルで無料のパワー11として使えます。シーズンが変わると使えなくなります。",
  "Ranked lends you this one at power 11 this season.": "今シーズン、ガチバトルで無料で借りられるパワー11です。",
  "Everybody can use them in ranked, so the pick advice counts them in.": "ガチバトルで誰でも使えるので、ピックのおすすめにも入れます。",
- "Free in ranked": "ガチバトル無料"
+ "Free in ranked": "ガチバトル無料",
+ "Enemy picks not made yet give their share to the map.": "相手がまだ選んでいない枠の分は、マップに回ります。",
+ "Choose it once and this map name is recognised from then on.": "一度選ぶと、次からこのマップ名を認識します。"
 }

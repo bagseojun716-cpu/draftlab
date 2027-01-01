@@ -9,6 +9,7 @@ import { MapCard } from '../components/MapCard.tsx';
 import { Reactor } from '../components/Reactor.tsx';
 import { type RecKind, RecList } from '../components/RecList.tsx';
 import { Stage } from '../components/Stage.tsx';
+import { teachTitle } from '../lib/mapTitle.ts';
 import { native } from '../lib/native.ts';
 import { useApp } from '../lib/store.tsx';
 import { type Slot, useDraft } from '../lib/useDraft.ts';
@@ -202,6 +203,7 @@ export function DraftPage({ visible }: { visible: boolean }) {
                   value={board.map ?? ''}
                   onChange={(e) => {
                     const m = maps.find((x) => x.name === e.target.value);
+                    if (m) teachTitle(m.name, m.mode);
                     edit((b) => ({ ...b, map: m?.name ?? null, mode: m?.mode ?? b.mode }));
                     if (m && byHand.current) setActive(d.nextSlot());
                     byHand.current = false;

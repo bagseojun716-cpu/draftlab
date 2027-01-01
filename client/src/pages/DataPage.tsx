@@ -190,6 +190,7 @@ export function DataPage({ status, refresh }: { status: Status | null; refresh: 
                     { label: t('우리 팀 시너지', 'Team synergy'), value: meta.weights.synergy },
                   ]}
                 />
+                <p className="muted small">{t('상대가 아직 안 고른 자리의 몫은 맵으로 가요.', 'Enemy picks not made yet give their share to the map.')}</p>
               </div>
               <div>
                 <h4>{t('그중 요즘 메타', 'Its current meta part')}</h4>
@@ -199,7 +200,7 @@ export function DataPage({ status, refresh }: { status: Status | null; refresh: 
                     { label: t('섬원', 'SOMEONE'), value: meta.mix.someone },
                     { label: t('메타 사이트', 'Meta sites'), value: meta.mix.sites },
                     { label: t('직접 모은 경쟁전', 'Ranked matches we collected'), value: meta.mix.own },
-                  ]}
+                  ].filter((p) => p.value > 0)}
                 />
               </div>
             </div>

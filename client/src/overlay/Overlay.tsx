@@ -14,13 +14,14 @@ import { type Done, noticed, since } from '../lib/activity.ts';
 import { api } from '../lib/api.ts';
 import { type Board, compact, EMPTY, type Kind, slotId, steps } from '../lib/board.ts';
 import { FrameReader } from '../lib/frameReader.ts';
-import { prepareMapNames } from '../lib/mapTitle.ts';
+import { teachTitle } from '../lib/mapTitle.ts';
 import { useFlip } from '../lib/motion.ts';
 import { native, nativeStatus } from '../lib/native.ts';
 import { prepareDigits } from '../lib/pickOrder.ts';
 import { EMPTY_KEY, Recognizer, type SlotResult } from '../lib/recognizer.ts';
 import type { Friend } from '../lib/party.ts';
 import { matchesQuery, pct, useApp } from '../lib/store.tsx';
+import { prepareTitles, titleUnread } from '../lib/titleNames.ts';
 import { type Slot, useDraft } from '../lib/useDraft.ts';
 import { barPlace, panelPlace } from './place.ts';
 
@@ -36,6 +37,8 @@ const STALL_MS = 4000;
 const LOST_MS = 10_000;
 /** The map title has been unreadable for this long: the player is asked for the map. */
 const NO_MAP_MS = 7000;
+/** After this many frames without a readable map name the journal says what it looked like. */
+const UNNAMED_TELL = 8;
 /** What was just read stays in the bar for this long. */
 const FLASH_MS = 1700;
 /** Loading the pictures failed (no internet for a moment): tried again after this. */
@@ -71,7 +74,7 @@ export function Overlay() {
     let on = true;
     let again: ReturnType<typeof setTimeout> | undefined;
     const retry = () => (again = setTimeout(() => on && setAttempt((n) => n + 1), RETRY_MS));
-    Promise.all([api.templates().then((taught) => Recognizer.create(roster, taught)), prepareMapNames(maps.map((m) => m.name)), prepareDigits()])
+    Promise.all([api.templates().then((taught) => Recognizer.create(roster, taught)), prepareTitles(maps), prepareDigits()])
       .then(([r]) => {
         if (!on) return;
         recognizer.current?.stop();
@@ -100,6 +103,8 @@ export function Overlay() {
     let wasDraft = false;
     // Frames in a row the page did not see the draft in: a single one (a popup, a transition) must not hide the window.
     let misses = 0;
+    // Frames of this visit whose map name could not be read.
+    let unnamed = 0;
     // Counts the times the draft screen went. A frame still being read when it went must not bring the window back.
     let gone = 0;
     let lost: ReturnType<typeof setTimeout> | undefined;
@@ -141,7 +146,11 @@ export function Overlay() {
           misses = 0;
           setWaking(false);
           tell('d', 'draft read');
-          if (r.snapshot?.map) tell('m', `map ${r.snapshot.map}`);
+          if (r.snapshot?.map) tell('m', `map ${r.snapshot.map} (${r.map?.lang ?? '-'})`);
+          if (r.map && !r.map.map && ++unnamed === UNNAMED_TELL) {
+            void titleUnread(maps);
+            tell('u', `map unread: mode ${r.map.mode}, best ${r.map.best} ${r.map.score.toFixed(2)}, then ${r.map.second} ${r.map.secondScore.toFixed(2)}, ${canvas.width}x${canvas.height}`);
+          }
           setLastRead(Date.now());
           clearTimeout(lost);
           lost = setTimeout(leave, LOST_MS);
@@ -167,6 +176,7 @@ export function Overlay() {
     window.__onGone = () => {
       gone++;
       misses = 0;
+      unnamed = 0;
       told = '';
       reader.current?.clear();
       leave();
@@ -176,7 +186,7 @@ export function Overlay() {
       delete window.__onFrame;
       delete window.__onGone;
     };
-  }, [setScreen]);
+  }, [setScreen, maps]);
 
   // ---------- when and where to show ----------
   const [, tick] = useState(0);
@@ -264,7 +274,7 @@ export function Overlay() {
   const unread = results.filter((r) => r.locked && !r.key).length;
   const noMapSince = useRef(0);
   if (board.map || d.screen !== true) noMapSince.current = 0;
-  else noMapSince.current ||= clock;
+  else noMapSince.current ||= Date.now(); // the clock may have stood still while the window was hidden
   const askMap = noMapSince.current > 0 && clock - noMapSince.current > NO_MAP_MS;
   // While the screen is being compared with the board, the advice for the old match is not shown.
   const checking = d.doubt === 'back' || waking;
@@ -411,11 +421,13 @@ export function Overlay() {
         </ol>
       ) : view.at === 'maps' ? (
         <div className="ov-body ov-maps">
-          {[...maps].sort((a, b) => (a.mode ?? '').localeCompare(b.mode ?? '') || mapName(a.name).localeCompare(mapName(b.name))).map((m) => (
+          {!board.read.map && <p className="ov-note">{t('한 번 골라 두면 다음부터는 이 맵 이름을 알아봐요.', 'Choose it once and this map name is recognised from then on.')}</p>}
+          {[...maps].sort((a, b) => Number(b.mode === board.read.mode) - Number(a.mode === board.read.mode) || (a.mode ?? '').localeCompare(b.mode ?? '') || mapName(a.name).localeCompare(mapName(b.name))).map((m) => (
             <button
               key={m.name}
               className={board.map === m.name ? 'on' : ''}
               onClick={() => {
+                teachTitle(m.name, m.mode);
                 d.edit((x) => ({ ...x, map: m.name, mode: m.mode }));
                 setView({ at: 'list' });
               }}

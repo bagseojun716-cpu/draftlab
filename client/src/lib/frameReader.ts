@@ -77,6 +77,7 @@ export class FrameReader {
       hits,
       wishes,
       map: settled('map', map.map, false, true) ? map.map : null,
+      mode: settled('mode', map.mode, false, true) ? map.mode : null,
       firstPick: settled('first', order.firstPick, false, true) ? order.firstPick : null,
       mySeat: settled('seat', order.mySeat === null ? null : String(order.mySeat), false, true) ? order.mySeat : null,
       lockedPicks: results.filter((r) => r.slot.kind !== 'bans' && final(r)).length,

@@ -1,3 +1,4 @@
+import type { TitleNames } from '../../../shared/meta/titles.ts';
 import type {
   Brawler,
   BrawlerDetail,
@@ -109,6 +110,8 @@ const serverApi = {
     if (!r.ok) throw new Error(t(`폰 화면 ${r.status}`, `Phone screen ${r.status}`));
     return { blob: await r.blob(), seq: Number(r.headers.get('X-Frame-Seq')) };
   },
+  /** The names in the title of the draft screen, in every language known so far; reads the missing ones of `langs` first. */
+  titleNames: (langs: string[]) => req<TitleNames[]>(`/title-names?langs=${langs.join(',')}`),
   templates: () => req<(TaughtImage & { created: number })[]>('/templates'),
   addTemplate: (t: { brawler: string; image: string; note: string; kind: 'pick' | 'ban' | 'map' }) => req<{ id: number }>('/templates', { method: 'POST', json: t }),
   deleteTemplate: (id: number) => req(`/templates/${id}`, { method: 'DELETE' }),

@@ -7,6 +7,10 @@
 import { t } from '../i18n.ts';
 
 export const SOMEONE_CHECKED = '2026-11-30';
+/** Day of the tier list below. The meta moves with every season, so an older list no longer counts in the pick score. */
+export const SOMEONE_TIERS_DATE = '2026-11-16';
+const FRESH_DAYS = 21;
+export const someoneFresh = (now = Date.now()): boolean => now - Date.parse(SOMEONE_TIERS_DATE) < FRESH_DAYS * 86400_000;
 export const SOMEONE_VIDEOS = [
   { id: 'p-PPYojeMBo', date: '2026-11-30', about: '경쟁전 대처픽', en: 'Ranked counter picks' },
   { id: 'cG1l6WGXLi4', date: '2026-11-28', about: '미스터 P 강의', en: 'Mr. P guide' },

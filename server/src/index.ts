@@ -17,7 +17,7 @@ import { brief, runTool } from '../../shared/dapty/tools.ts';
 import { gamesFromBattles, MAX_GAMES } from '../../shared/dapty/record.ts';
 import { loadout } from '../../shared/engine/loadout.ts';
 import { upgradeAdvice } from '../../shared/engine/upgrade.ts';
-import { META_MIX, WEIGHTS } from '../../shared/engine/scoring.ts';
+import { metaMix, WEIGHTS } from '../../shared/engine/scoring.ts';
 import { MODES } from '../../shared/meta/seed.ts';
 import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, someoneVideos } from '../../shared/meta/someone.ts';
 import type { DraftState, Role, Status } from '../../shared/types.ts';
@@ -47,7 +47,8 @@ import {
 } from './db.ts';
 import { brawlerDetail, getModel, mapList, refreshModel, resolveCtx, summary, tierList } from './engine/service.ts';
 import { published, startPublished } from './meta/published.ts';
-import { refreshSites, siteFacts, siteStatus, startSites } from './meta/sites.ts';
+import { refreshSites, siteFacts, siteStatus, startSites, titleNames } from './meta/sites.ts';
+import { TITLE_LANGS } from '../../shared/meta/titles.ts';
 import { phoneFrame, phoneStatus, startPhone, stopPhone } from './phone/phone.ts';
 import { keepVideo, openVideo, Unsupported } from './phone/video.ts';
 
@@ -235,6 +236,15 @@ app.get(
   }),
 );
 
+// ---------- names in the title of the draft screen ----------
+app.get(
+  '/api/title-names',
+  wrap(async (req, res) => {
+    const langs = String(req.query.langs ?? '').split(',').filter((l) => TITLE_LANGS.includes(l));
+    res.json(await titleNames(langs, rankedMaps()));
+  }),
+);
+
 // ---------- taught recognition images ----------
 app.get('/api/templates', (_req, res) => {
   res.json(listTemplates());
@@ -373,7 +383,7 @@ app.get(
 app.get('/api/meta/sources', (_req, res) => {
   res.json({
     weights: WEIGHTS,
-    mix: META_MIX,
+    mix: metaMix(),
     someone: { channel: 'https://www.youtube.com/@Someone_BS', checked: SOMEONE_CHECKED, videos: someoneVideos(), tiers: Object.values(SOMEONE_TIERS).flat().length, loadouts: SOMEONE_LOADOUT_COUNT },
     sites: (() => {
       const s = siteStatus();

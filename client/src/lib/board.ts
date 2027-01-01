@@ -15,6 +15,8 @@ export interface Snapshot {
   /** Teammates' "wants to play" picks, by card. */
   wishes: (string | null)[];
   map: string | null;
+  /** The mode in the title; read apart from the map name, so it may be there without one. */
+  mode?: string | null;
   firstPick: Side | null;
   mySeat: number | null;
   /** Number of picks showing ✓ and bans showing ⊘ in this frame, recognised or not. */
@@ -37,7 +39,7 @@ export interface Board {
   mySeat: number | null;
   /** Which friend sits in each of our seats, when the player said so (tags; null = not said). */
   owners: (string | null)[];
-  /** What the screen last said, per field: "ally-0", "map", "first", "seat"… */
+  /** What the screen last said, per field: "ally-0", "map", "mode", "first", "seat"… */
   read: Record<string, string>;
   /** Screen readings the user has corrected by hand; they are not written again. */
   rejected: Record<string, string>;
@@ -94,12 +96,16 @@ export function playAs(b: Board, key: string): Board {
   return { ...b, ally: b.ally.map((x, i) => (i === me ? key : i === j ? b.ally[me] : x)) };
 }
 
+/** The title names another map or another mode than it did for this board. */
+const otherTitle = (b: Board, s: { map?: string | null; mode?: string | null }) =>
+  (!!s.map && !!b.read.map && s.map !== b.read.map) || (!!s.mode && !!b.read.mode && s.mode !== b.read.mode);
+
 /** The board of the previous match is on screen while a new draft shows: empty slots, another map, other picks. */
 export function looksNew(b: Board, s: Snapshot): boolean {
   const picks = readPicks(b);
   const bans = readBans(b);
   if (picks + bans === 0) return false;
-  if (s.map && b.read.map && s.map !== b.read.map) return true;
+  if (otherTitle(b, s)) return true;
   if (s.map && s.lockedPicks === 0 && (picks > 0 || s.lockedBans < bans)) return true;
   const clash = s.hits.filter((h) => h.kind !== 'bans' && b.read[slotId(h.kind, h.i)] && b.read[slotId(h.kind, h.i)] !== h.key && !swapped(b, h));
   return clash.length >= 2;
@@ -131,6 +137,10 @@ export function applySnapshot(was: Board, s: Snapshot, maps: MapInfo[]): Board {
     n.map = name;
     n.mode = maps.find((m) => m.name === name)?.mode ?? n.mode;
   });
+  // The mode alone already narrows the advice while the map name cannot be read.
+  put('mode', s.mode ?? null, (mode) => {
+    if (!n.map) n.mode = mode;
+  });
   put('first', s.firstPick, (v) => (n.firstPick = v as Side));
   put('seat', s.mySeat === null ? null : String(s.mySeat), (v) => (n.mySeat = Number(v)));
   const a = compact(n.ally).length;
@@ -143,6 +153,8 @@ export function applySnapshot(was: Board, s: Snapshot, maps: MapInfo[]): Board {
 // ---------- one match after another ----------
 /** Gone for less than this, the draft screen was only covered (a popup, an emote). */
 const AWAY_MS = 3000;
+/** Back within this time and in the same mode, a map chosen by hand is still the right one. */
+const HAND_MAP_MS = 20_000;
 /** Gone for this long, whatever is on the board is an old match, also what was put in by hand. */
 const LONG_MS = 45_000;
 /** How long the screen must keep saying "another match" before the board is given up. */
@@ -161,6 +173,8 @@ export interface Track {
   since: number;
   /** When the draft screen went away; null while it shows, 0 = never seen since the start. */
   goneAt: number | null;
+  /** How long it was away before it came back last. */
+  away?: number;
   /** When the sixth pick came in, for the preparation screen after it. */
   fullAt: number;
   /** The window over the game: nothing on its board is older than the screen, so what was put in by hand goes too. */
@@ -191,6 +205,7 @@ export function follow(track: Track, s: Snapshot, maps: MapInfo[], now: number):
   const prep = t.fullAt > 0 && now - t.fullAt < PREP_MS;
   if (t.goneAt !== null) {
     const away = now - t.goneAt;
+    t.away = t.goneAt > 0 ? away : Infinity;
     if (away >= AWAY_MS && (said > 0 || (byHand && (t.overGame || (t.goneAt > 0 && away >= LONG_MS))))) {
       t.doubt = 'back';
       t.since = now;
@@ -199,7 +214,7 @@ export function follow(track: Track, s: Snapshot, maps: MapInfo[], now: number):
     t.goneAt = null;
   }
   if (!t.doubt) {
-    const other = !!s.map && !!b.read.map && s.map !== b.read.map;
+    const other = otherTitle(b, s);
     if (!(prep ? other : looksNew(b, s) || (picks > 0 && s.lockedPicks === 0))) return keep();
     t.doubt = 'clash';
     t.since = now;
@@ -209,7 +224,7 @@ export function follow(track: Track, s: Snapshot, maps: MapInfo[], now: number):
   t.draft = applySnapshot(t.draft, s, maps);
   const held = now - t.since;
   const d = t.draft;
-  const other = !!d.read.map && !!b.read.map && d.read.map !== b.read.map;
+  const other = otherTitle(b, d.read);
   const both = Object.keys(d.read).filter((k) => /^(ally|enemy|bans)-/.test(k) && b.read[k]);
   const ours = [0, 1, 2].map((i) => b.read[slotId('ally', i)]);
   const agree = both.filter((k) => d.read[k] === b.read[k] || (k.startsWith('ally-') && ours.includes(d.read[k]))).length;
@@ -224,7 +239,9 @@ export function follow(track: Track, s: Snapshot, maps: MapInfo[], now: number):
   if (t.doubt === 'clash' && !other && !looksNew(b, s) && (picks === 0 || s.lockedPicks > 0)) return keep();
   const need = other ? (t.doubt === 'back' ? 0 : HOLD_MS / 2) : prep || !d.read.map ? HOLD_LONG_MS : HOLD_MS;
   if (held < need) return { track: t, old: null };
-  return { track: { ...t, board: d, draft: EMPTY, doubt: null, fullAt: 0 }, old: b };
+  // The player chose the map because its name cannot be read: a short look elsewhere must not take it away.
+  const handMap = t.doubt === 'back' && (t.away ?? Infinity) < HAND_MAP_MS && !d.map && !!b.map && b.map !== b.read.map && !!d.read.mode && b.mode === d.read.mode && !other;
+  return { track: { ...t, board: handMap ? { ...d, map: b.map, mode: b.mode } : d, draft: EMPTY, doubt: null, fullAt: 0 }, old: b };
 }
 
 /** A change made by hand: remember which screen readings it overrules. */

@@ -192,7 +192,7 @@ export function analyzeDraft(model: MetaModel, roster: Brawler[], state: DraftSt
       else if (wf) reasons.push({ kind: 'threat', text: t(`월드 파이널 밴 ${wf}회`, `Banned ${wf} times at the World Finals`), value: 0.15 });
       const own = mainSet.has(k) ? -1.5 : 0;
       if (own) reasons.push({ kind: 'mains', text: t('내 선호 브롤러 (밴 비추천)', 'One I like to play (better not ban)'), value: own });
-      const total = 0.4 * (zMap.get(k) ?? 0) + 0.4 * (meta.total.get(k) ?? 0) + 0.2 * (pops.get(k) ?? 0) + vsUs * 1.2 + proBan + own;
+      const total = 0.6 * (zMap.get(k) ?? 0) + 0.25 * (meta.total.get(k) ?? 0) + 0.15 * (pops.get(k) ?? 0) + vsUs * 1.2 + proBan + own;
       return { ...toRec(s, []), score: Math.max(0, Math.min(100, 50 + 18 * total)), reasons: reasons.sort(byFigure).slice(0, 6) };
     })
     .sort((a, b) => b.score - a.score)

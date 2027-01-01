@@ -5,7 +5,8 @@ import { api } from '../lib/api.ts';
 import { fileToImage } from '../lib/capture.ts';
 import type { LocalHit, Snapshot } from '../lib/board.ts';
 import { FrameReader } from '../lib/frameReader.ts';
-import { type MapRead, prepareMapNames } from '../lib/mapTitle.ts';
+import type { MapRead } from '../lib/mapTitle.ts';
+import { prepareTitles, titleUnread } from '../lib/titleNames.ts';
 import { type OrderRead, prepareDigits } from '../lib/pickOrder.ts';
 import {
   type Calibration,
@@ -106,6 +107,7 @@ export function CapturePanel({
   const [calibFrame, setCalibFrame] = useState<HTMLCanvasElement | null>(null);
   const [results, setResults] = useState<Shown[]>([]);
   const [mapRes, setMapRes] = useState<MapRead | null>(null);
+  const unnamed = useRef(0);
   const [order, setOrder] = useState<OrderRead | null>(null);
   const [took, setTook] = useState(0);
   const [ready, setReady] = useState(false);
@@ -119,7 +121,7 @@ export function CapturePanel({
   useEffect(() => {
     if (!maps.length) return;
     let on = true;
-    Promise.all([prepareMapNames(maps.map((m) => m.name)), prepareDigits()])
+    Promise.all([prepareTitles(maps), prepareDigits()])
       .then(() => on && setReady(true))
       .catch((e) => on && setError(t(`글꼴을 불러오지 못했어요: ${(e as Error).message}`, `Could not load the font: ${(e as Error).message}`)));
     return () => {
@@ -153,6 +155,7 @@ export function CapturePanel({
       if (!r) return;
       setNotDraft(!r.draft);
       setMapRes(r.map);
+      if (r.map && !r.map.map && ++unnamed.current === 8) void titleUnread(maps);
       setOrder(r.order);
       setResults(r.results.map((x) => ({ ...x, thumb: r.thumb(x.slot.id) })));
       if (live) onScreenRef.current(r.draft);
@@ -161,7 +164,7 @@ export function CapturePanel({
       setTook(Math.round(r.ms));
       if (autoApply && r.snapshot) onSnapRef.current(r.snapshot);
     },
-    [reader, ready, calib, autoApply, requireLock, draftOnly],
+    [reader, ready, calib, autoApply, requireLock, draftOnly, maps],
   );
 
   const runRef = useRef(runLocal);

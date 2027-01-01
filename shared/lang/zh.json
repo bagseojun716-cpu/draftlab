@@ -995,5 +995,7 @@
  "This season ranked lends it to you at power 11. That ends with the season.": "本赛季在排位赛中可以免费使用满级版本，赛季结束后收回。",
  "Ranked lends you this one at power 11 this season.": "这是排位赛本赛季免费借给你的满级英雄。",
  "Everybody can use them in ranked, so the pick advice counts them in.": "排位赛中人人可用，所以选人推荐也会算上它们。",
- "Free in ranked": "排位赛免费"
+ "Free in ranked": "排位赛免费",
+ "Enemy picks not made yet give their share to the map.": "对手尚未选择的位置，其比重会算到地图上。",
+ "Choose it once and this map name is recognised from then on.": "选过一次后，下次就能认出这个地图名。"
 }

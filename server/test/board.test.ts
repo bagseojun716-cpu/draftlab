@@ -174,3 +174,27 @@ test('both open picks of a shared turn are current', () => {
   assert.deepEqual(steps({ ...b, ally: [null, null, null] }).now, [2, 3]);
   assert.deepEqual(steps({ ...EMPTY, phase: 'ban' }).now, []);
 });
+
+// ---------- the mode is read, the map name is not ----------
+test('the mode alone is filled in, and a map chosen by hand stays', () => {
+  const read = applySnapshot(EMPTY, snap({ mode: 'heist' }), maps);
+  assert.deepEqual([read.map, read.mode], [null, 'heist']);
+  const chosen = byHand(read, (b) => ({ ...b, map: 'Safe Zone', mode: 'heist' }));
+  assert.deepEqual([chosen.map, chosen.mode], ['Safe Zone', 'heist']);
+  const later = watch(startTrack(chosen, true), many(14, () => ({ mode: 'heist' })), 100_000);
+  assert.equal(applySnapshot(chosen, snap({ mode: 'heist' }), maps).map, 'Safe Zone');
+  assert.equal(later.t.board.mode, 'heist');
+  // A name that can be read after all is right about its own mode.
+  assert.equal(applySnapshot(read, snap({ mode: 'heist', map: 'Safe Zone' }), maps).mode, 'heist');
+});
+
+test('a map chosen by hand survives a short look elsewhere, not another mode or a long absence', () => {
+  const start = watch(startTrack(EMPTY, true), many(4, () => ({ mode: 'heist' })), 100_000).t;
+  const t = { ...start, board: byHand(start.board, (b) => ({ ...b, map: 'Safe Zone', mode: 'heist' })) };
+  const back = (away: number, mode: string | null) => watch(screenGone(t, 102_000), many(16, () => ({ mode })), 102_000 + away).t.board;
+  assert.equal(back(1500, 'heist').map, 'Safe Zone', 'a popup');
+  assert.equal(back(6000, 'heist').map, 'Safe Zone', 'six seconds in the chat');
+  assert.deepEqual([back(6000, 'bounty').map, back(6000, 'bounty').mode], [null, 'bounty'], 'another mode is another match');
+  assert.equal(back(300_000, 'heist').map, null, 'five minutes later');
+  assert.equal(back(6000, null).map, null, 'nothing read at all');
+});

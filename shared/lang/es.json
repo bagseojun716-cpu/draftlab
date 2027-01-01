@@ -995,5 +995,7 @@
  "This season ranked lends it to you at power 11. That ends with the season.": "Esta temporada puedes usarlo gratis a fuerza 11 en clasificatoria. Termina con la temporada.",
  "Ranked lends you this one at power 11 this season.": "La clasificatoria te lo presta a fuerza 11 esta temporada.",
  "Everybody can use them in ranked, so the pick advice counts them in.": "Todos pueden usarlos en clasificatoria, así que cuentan en los consejos de elección.",
- "Free in ranked": "Gratis en clasificatoria"
+ "Free in ranked": "Gratis en clasificatoria",
+ "Enemy picks not made yet give their share to the map.": "La parte de los picks rivales que faltan pasa al mapa.",
+ "Choose it once and this map name is recognised from then on.": "Elígelo una vez y este nombre de mapa se reconocerá en adelante."
 }

@@ -8,6 +8,7 @@
  */
 import { t } from '../../../shared/i18n.ts';
 import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, squash } from '../../../shared/meta/siteParse.ts';
+import { knownTitles, type TitleNames, type TitleStore, updateTitles } from '../../../shared/meta/titles.ts';
 import { db, getRoster, tx } from '../db.ts';
 
 const UA = 'Mozilla/5.0 (compatible; personal-meta-reader/1.0)';
@@ -143,4 +144,20 @@ export function siteStatus() {
       one('brawlstats-tier', t('brawlstats.org 경쟁전 티어', 'brawlstats.org ranked tiers'), 'https://brawlstats.org/tier'),
     ],
   };
+}
+
+/** The names of modes and maps in other languages, kept beside the other facts. */
+let titling: Promise<unknown> = Promise.resolve();
+export function titleNames(langs: string[], maps: string[]): Promise<TitleNames[]> {
+  const next = titling.then(async () => {
+    const store = Object.fromEntries(siteFacts('titles')) as TitleStore;
+    if (langs.length) {
+      await updateTitles(store, langs, maps, page, GAP_MS);
+      tx(() => langs.forEach((l) => store[l] && put.run('titles', l, JSON.stringify(store[l]), Date.now())));
+      cache = null;
+    }
+    return knownTitles(store);
+  });
+  titling = next.catch(() => {});
+  return next;
 }

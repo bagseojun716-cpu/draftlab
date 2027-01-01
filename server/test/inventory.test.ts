@@ -8,7 +8,7 @@ import { loadout } from '../../shared/engine/loadout.ts';
 import { MetaModel } from '../../shared/engine/model.ts';
 import { buildStats } from '../../shared/engine/stats.ts';
 import { gameName, setLang } from '../../shared/i18n.ts';
-import { parseMapTitle } from '../../shared/meta/siteParse.ts';
+import { parseKoreanMaps } from '../../shared/meta/siteParse.ts';
 import type { Brawler } from '../../shared/types.ts';
 
 const AB = { sp: ['SP ONE', 'SP TWO'], gadget: ['G ONE', 'G TWO'], gear: ['SHIELD', 'DAMAGE', 'VISION', 'SPEED'], hyper: ['HYPER'] };
@@ -105,7 +105,7 @@ test('the chosen language reaches every text the engine writes', () => {
   }
 });
 
-test('the Korean name of a map is read from its page title only', () => {
-  assert.equal(parseMapTitle('<title>브롤스타즈 스니키 필드 추천 브롤러 (2026년 12월) — 브롤 볼 맵 티어 | 브롤메타</title>'), '스니키 필드');
-  assert.equal(parseMapTitle('<title>Brawl Stars Sneaky Fields</title>'), null);
+test('the Korean names of the maps are read from the links of the map list only', () => {
+  const html = '<li><a href="/mode/brawlBall/Sneaky%20Fields">스니키 필드</a> — 1위 미스터 P</li><a href="/mode/knockout/Belle&#x27;s%20Rock">x</a><a href="/mode">맵</a><a href="/mode/heist/Safe%20Zone">Safe Zone</a>';
+  assert.deepEqual(parseKoreanMaps(html), { 'Sneaky Fields': '스니키 필드' });
 });

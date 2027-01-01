@@ -8,14 +8,15 @@ import { freeBrawlers, hasBuffies, provideFacts, type SiteSource } from '../../.
 import { loadout } from '../../../shared/engine/loadout.ts';
 import { upgradeAdvice } from '../../../shared/engine/upgrade.ts';
 import { type Ctx, MetaModel } from '../../../shared/engine/model.ts';
-import { META_MIX, WEIGHTS } from '../../../shared/engine/scoring.ts';
+import { metaMix, WEIGHTS } from '../../../shared/engine/scoring.ts';
 import { brawlerDetail, summarise, tierList } from '../../../shared/engine/service.ts';
 import { addMatches } from '../../../shared/engine/stats.ts';
 import { BUFFIE_BRAWLERS } from '../../../shared/meta/buffies.ts';
 import { FREE_SEED, freeAt, newerFree } from '../../../shared/meta/free.ts';
 import { MODES } from '../../../shared/meta/seed.ts';
 import { getLang, learnKorean, t } from '../../../shared/i18n.ts';
-import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, parseMapTitle, parsePlanetMap, type PlanetMap, planetSlug, squash } from '../../../shared/meta/siteParse.ts';
+import { parseBrawlStatsTiers, parseBrawlUpPage, parseBrawlUpTiers, parsePlanetMap, type PlanetMap, planetSlug, squash } from '../../../shared/meta/siteParse.ts';
+import { knownTitles, type TitleStore, updateTitles } from '../../../shared/meta/titles.ts';
 import { SOMEONE_CHECKED, SOMEONE_LOADOUT_COUNT, SOMEONE_TIERS, someoneVideos } from '../../../shared/meta/someone.ts';
 import type { Brawler, MetaSources, Role, Settings, Status } from '../../../shared/types.ts';
 import type { Api, UserMatch } from './api.ts';
@@ -189,39 +190,21 @@ async function refreshSites(force = false): Promise<string> {
   return done.join(', ') || siteState.errors[0] || t('이미 최신이에요.', 'Already up to date.');
 }
 
-// ---------- Korean map names (the app only, when Korean is chosen) ----------
-// The official API names maps in English only. The Korean site that is already read for its tier
-// list has a page per ranked map whose title carries the official Korean name; each is read once.
-const korean = load<{ maps: Record<string, string>; tried: Record<string, number> }>('draftlab.korean', { maps: {}, tried: {} });
-learnKorean(Object.entries(korean.maps));
-let naming = false;
-async function koreanMapNames(maps: [string, string][]) {
-  if (naming || !native() || getLang() !== 'ko') return;
-  naming = true;
-  let learned = false;
-  try {
-    for (const [name, mode] of maps) {
-      if (korean.maps[name] || Date.now() - (korean.tried[name] ?? 0) < 7 * DAY) continue;
-      korean.tried[name] = Date.now();
-      try {
-        const ko = parseMapTitle(await sitePage(`https://brawlstats.org/mode/${mode}/${encodeURIComponent(name)}`));
-        if (ko) {
-          korean.maps[name] = ko;
-          learned = true;
-        }
-      } catch {
-        /* the English name stays */
-      }
-      save('draftlab.korean', korean);
-      await new Promise((r) => setTimeout(r, 400));
-    }
-  } finally {
-    naming = false;
-  }
-  if (learned) {
-    learnKorean(Object.entries(korean.maps));
+// ---------- names of maps and modes in the game's languages (the app only) ----------
+const titles = load<TitleStore>('draftlab.titles', {});
+const koreanNames = () => learnKorean(Object.entries(titles.ko?.names.maps ?? load<{ maps: Record<string, string> }>('draftlab.korean', { maps: {} }).maps));
+koreanNames();
+let naming: Promise<unknown> = Promise.resolve();
+/** One caller after the other, so no page is asked for twice. */
+function moreTitles(langs: string[], maps: string[]): Promise<void> {
+  const next = naming.then(async () => {
+    if (!native() || !(await updateTitles(titles, langs, maps, sitePage))) return;
+    save('draftlab.titles', titles);
+    koreanNames();
     window.dispatchEvent(new Event('draftlab:names'));
-  }
+  });
+  naming = next.catch(() => {});
+  return next;
 }
 
 /**
@@ -283,7 +266,7 @@ export const localApi: Api = {
   modes: async () => MODES,
   maps: async () => {
     const w = await open();
-    void koreanMapNames(w.bundle.maps);
+    if (getLang() === 'ko') void moreTitles(['ko'], w.bundle.maps.map(([m]) => m)).catch(() => {});
     return w.bundle.maps
       .map(([name, mode]) => ({ name, mode, games: w.model.stats.mapMatches.get(name) ?? 0 }))
       .sort((a, b) => a.mode.localeCompare(b.mode) || b.games - a.games || a.name.localeCompare(b.name));
@@ -361,7 +344,7 @@ export const localApi: Api = {
     const w = await open();
     const s: MetaSources = {
       weights: WEIGHTS,
-      mix: META_MIX,
+      mix: metaMix(),
       someone: { channel: 'https://www.youtube.com/@Someone_BS', checked: SOMEONE_CHECKED, videos: someoneVideos(), tiers: Object.values(SOMEONE_TIERS).flat().length, loadouts: SOMEONE_LOADOUT_COUNT },
       sites: {
         running: siteState.running,
@@ -410,6 +393,10 @@ export const localApi: Api = {
     return {};
   },
   userMatches: async () => load<UserMatch[]>('draftlab.matches', []),
+  titleNames: async (langs) => {
+    if (langs.length) await moreTitles(langs, (await open()).bundle.maps.map(([m]) => m));
+    return knownTitles(titles);
+  },
   templates: async () => load<Taught[]>('draftlab.templates', []),
   addTemplate: async (picture) => {
     const all = load<Taught[]>('draftlab.templates', []);

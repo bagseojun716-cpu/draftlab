@@ -1,4 +1,5 @@
 /** Reads the public pages of brawl-up.com, brawlstats.org and brawlplanet.com: names, numbers and "recommended" marks only. */
+import { MODES } from './seed.ts';
 
 export interface BrawlUpPage {
   role: string | null;
@@ -114,9 +115,36 @@ export function parsePlanetMap(html: string): PlanetMap | null {
   return Object.keys(rows).length >= 40 ? { matches, latest: latest ? Number(latest[1]) * 1000 : null, rows } : null;
 }
 
-/** The official Korean name of a ranked map, from the title of its page on brawlstats.org. */
-export function parseMapTitle(html: string): string | null {
-  const m = /<title>\s*브롤스타즈\s+(.+?)\s+추천 브롤러/.exec(html);
-  const name = m?.[1].trim();
-  return name && name.length <= 30 && !/[<>]/.test(name) ? name : null;
+const plainName = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').trim();
+const isName = (s: string) => s.length > 0 && s.length <= 40 && !/[<>{}]/.test(s);
+
+/** The official Korean names of the ranked maps, by English name, from the links on brawlstats.org/mode. */
+export function parseKoreanMaps(html: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of html.matchAll(/<a href="\/mode\/\w+\/([^"/]+)">([^<]+)<\/a>/g)) {
+    const ko = plainName(m[2]);
+    if (isName(ko) && /[가-힣]/.test(ko)) out[decodeURIComponent(m[1])] = ko;
+  }
+  return out;
+}
+
+/**
+ * The game's own names of modes and maps in one language, from a language version of brawlplanet.com/maps. The page
+ * carries them as data, by English name in capitals, inside a script text (so everything is escaped twice).
+ */
+export function parseTitleNames(html: string, maps: string[]): { modes: Record<string, string>; maps: Record<string, string> } | null {
+  const find = (en: string): string | null => {
+    const key = en.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`\\\\"${key}\\\\":\\\\"((?:[^"\\\\]|\\\\(?!"))*)\\\\"`).exec(html);
+    if (!m) return null;
+    try {
+      const name = plainName(JSON.parse(`"${JSON.parse(`"${m[1]}"`)}"`) as string);
+      return isName(name) ? name : null;
+    } catch {
+      return null;
+    }
+  };
+  const list = (rows: [string, string][]) => Object.fromEntries(rows.flatMap(([k, en]) => ((x) => (x ? [[k, x]] : []))(find(en))));
+  const out = { modes: list(Object.entries(MODES).map(([id, m]) => [id, m.en])), maps: list(maps.map((m) => [m, m])) };
+  return Object.keys(out.modes).length === Object.keys(MODES).length ? out : null;
 }

@@ -1,19 +1,40 @@
 /**
  * Pick score = 40% enemy picks + 35% map + 20% current meta + 5% ally synergy (weights set by the user).
+ * Those are the weights once the whole enemy team is known. An enemy pick not made yet says nothing, so its share goes to
+ * the map: with no enemy picks the advice is above all what wins on this map.
  * Every part is turned into a z-score over the brawlers that can still be picked, so a weight means
  * the same thing for every part. A part with nothing to say (no allies yet) gives its weight to the others.
  */
 import type { Brawler, Role } from '../types.ts';
 import type { PlanetMap } from '../meta/siteParse.ts';
-import { SOMEONE_COUNTERS, SOMEONE_MODES, SOMEONE_TIERS } from '../meta/someone.ts';
+import { SOMEONE_COUNTERS, SOMEONE_MODES, SOMEONE_TIERS, someoneFresh } from '../meta/someone.ts';
 import { siteFacts } from './facts.ts';
 import { type Ctx, logit, type MetaModel } from './model.ts';
 
 export const WEIGHTS = { enemy: 0.4, synergy: 0.05, map: 0.35, meta: 0.2 } as const;
 export type Part = keyof typeof WEIGHTS;
 
-/** How much each source counts inside the meta part. */
-export const META_MIX = { someone: 0.4, sites: 0.35, own: 0.25 } as const;
+/** Share of the enemy weight that stays when no enemy pick is known: how open a brawler is to being countered. */
+const ENEMY_UNSEEN = 0.25;
+export function partWeights(enemies: number, allies: number): Record<Part, number> {
+  const enemy = WEIGHTS.enemy * (ENEMY_UNSEEN + (1 - ENEMY_UNSEEN) * Math.min(1, enemies / 3));
+  const w = { enemy, synergy: allies ? WEIGHTS.synergy : 0, map: WEIGHTS.map + WEIGHTS.enemy - enemy, meta: WEIGHTS.meta };
+  const sum = w.enemy + w.synergy + w.map + w.meta;
+  return { enemy: w.enemy / sum, synergy: w.synergy / sum, map: w.map / sum, meta: w.meta / sum };
+}
+
+/**
+ * How much each source counts inside the meta part. Tried on 87,000 later ranked matches: the results of the games we
+ * count named the winning team in 53.9%, the sites' tiers in 52.7%, the channel's tier list in 50% (nothing), so the
+ * games lead, and the list only counts while it is new.
+ */
+const META_MIX = { someone: 0.15, sites: 0.25, own: 0.6 } as const;
+/** The shares that count today, as they add up to 1. */
+export function metaMix(): Record<keyof typeof META_MIX, number> {
+  const someone = someoneFresh() ? META_MIX.someone : 0;
+  const sum = someone + META_MIX.sites + META_MIX.own;
+  return { someone: someone / sum, sites: META_MIX.sites / sum, own: META_MIX.own / sum };
+}
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
 
@@ -47,7 +68,7 @@ export interface MetaParts {
 
 export function metaParts(model: MetaModel, roster: Brawler[]): MetaParts {
   const keys = roster.map((b) => b.key);
-  const some = zscores(new Map([...someoneScore()].filter(([k]) => keys.includes(k))));
+  const some = someoneFresh() ? zscores(new Map([...someoneScore()].filter(([k]) => keys.includes(k)))) : new Map<string, number>();
   const up = zscores(new Map([...siteFacts('brawlup-tier')].map(([k, v]) => [k, Number(v)])));
   const bs = zscores(new Map([...siteFacts('brawlstats-tier')].map(([k, v]) => [k, 5 - Number(v)])));
   const sites = new Map<string, number>();
@@ -59,7 +80,7 @@ export function metaParts(model: MetaModel, roster: Brawler[]): MetaParts {
   const wins = zscores(new Map(keys.filter((k) => (model.stats.global.get(k)?.g ?? 0) >= 30).map((k) => [k, logit(model.wrGlobal(k))])));
   const picks = zscores(new Map(keys.map((k) => [k, Math.log((model.stats.global.get(k)?.g ?? 0) + 20)])));
   const own = new Map<string, number>();
-  for (const k of keys) if (wins.has(k)) own.set(k, 0.65 * wins.get(k)! + 0.35 * (picks.get(k) ?? 0));
+  for (const k of keys) if (wins.has(k)) own.set(k, 0.85 * wins.get(k)! + 0.15 * (picks.get(k) ?? 0));
   const total = new Map<string, number>();
   for (const k of keys) {
     let s = 0;
@@ -179,7 +200,7 @@ export function scorePicks(
     rawMapRole.set(k, roles.get(role.get(k) ?? 'unknown')?.edge ?? 0);
     const m = ctx.mode ? upPages.get(k)?.modes?.[ctx.mode] : undefined;
     const site = m && m.games >= 30 ? logit(Math.min(0.9, Math.max(0.1, (m.win * m.games + 25) / (m.games + 50)))) : 0;
-    rawMapSite.set(k, site + (ctx.mode ? (SOMEONE_MODES[k]?.[ctx.mode] ?? 0) * 0.25 : 0));
+    rawMapSite.set(k, site + (ctx.mode && someoneFresh() ? (SOMEONE_MODES[k]?.[ctx.mode] ?? 0) * 0.25 : 0));
     if (team.length) rawSyn.set(k, mean(team.map((a) => model.synergy(k, a))) + (model.compScore([...team, k]) - model.compScore(team)));
   }
 
@@ -188,25 +209,24 @@ export function scorePicks(
   const zRole = zscores(rawMapRole);
   const zSite = zscores(rawMapSite);
   const zPlanet = zscores(rawPlanet);
-  // Map: our ranked win rate on the map 60%, role fit on the map 20%, mode results from brawl-up and SOMEONE 20%.
-  // With Brawl Planet's far larger ranked sample of the same map: ours 35%, theirs 35%, role 15%, modes 15%.
+  // Map: our ranked win rate on the map 85%, role fit on the map 10%, mode results from brawl-up 5%. The win rate alone
+  // named the winner best (54.0% against 53.1% with a 60/20/20 mix), and it already falls back to mode and role on thin data.
+  // With Brawl Planet's ranked sample of the same map: ours 45%, theirs 40%, role 10%, modes 5%.
   const withPlanet = rawPlanet.size >= 20;
   const zMap = zscores(
     new Map(
       available.map((k) => [
         k,
         withPlanet
-          ? 0.35 * zOwn.get(k)! + 0.35 * (zPlanet.get(k) ?? 0) + 0.15 * zRole.get(k)! + 0.15 * zSite.get(k)!
-          : 0.6 * zOwn.get(k)! + 0.2 * zRole.get(k)! + 0.2 * zSite.get(k)!,
+          ? 0.45 * zOwn.get(k)! + 0.4 * (zPlanet.get(k) ?? 0) + 0.1 * zRole.get(k)! + 0.05 * zSite.get(k)!
+          : 0.85 * zOwn.get(k)! + 0.1 * zRole.get(k)! + 0.05 * zSite.get(k)!,
       ]),
     ),
   );
   const zSyn = team.length ? zscores(rawSyn) : new Map<string, number>();
 
-  const used: Part[] = ['enemy', 'map', 'meta', ...(team.length ? (['synergy'] as Part[]) : [])];
-  const sum = used.reduce((s, p) => s + WEIGHTS[p], 0);
-  const weights: Record<Part, number> = { enemy: 0, synergy: 0, map: 0, meta: 0 };
-  for (const p of used) weights[p] = WEIGHTS[p] / sum;
+  const weights = partWeights(opp.length, team.length);
+  const used = (Object.keys(weights) as Part[]).filter((p) => weights[p] > 0);
 
   return available
     .map((k) => {

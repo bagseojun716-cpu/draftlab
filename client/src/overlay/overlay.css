@@ -144,6 +144,7 @@ body { min-height: 0; }
 .ov-maps small { color: var(--fog-2); font-size: 11px; }
 .ov .ov-map { display: grid; grid-template-columns: 62px 1fr; align-items: center; min-height: 34px; text-align: left; }
 .ov-map b { justify-self: start; padding: 5px 12px; border-radius: 9px 2px 9px 2px; background: var(--lift); font-weight: 600; }
+.ov-maps .ov-note { grid-column: 1 / -1; }
 .ov-note { padding: 4px 0; color: var(--fog-2); }
 .ov-list { flex: 1; padding: 0 8px; list-style: none; overflow-y: auto; scrollbar-width: none; }
 .ov-list button { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; height: 45px; padding: 0 8px; text-align: left; }
